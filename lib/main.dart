@@ -361,10 +361,8 @@ class MyApp extends StatelessWidget {
       ThemeMode.system => null,
     };
     child = MiuixThemeController(
-      colorSchemeMode: Pref.dynamicColor
-          ? MiuixColorSchemeMode.monetSystem
-          : MiuixColorSchemeMode.system,
-      keyColor: brandColor,
+      colorSchemeMode: MiuixColorSchemeMode.monetSystem,
+      keyColor: Pref.dynamicColor ? null : brandColor,
       isDark: isDark,
       child: child,
     );
