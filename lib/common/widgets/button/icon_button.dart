@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_miuix/miuix.dart';
+import 'package:material_ui/material_ui.dart' show BuildContext, Widget, VoidCallback, Color, SizedBox;
 
 Widget iconButton({
   BuildContext? context,
@@ -20,15 +21,18 @@ Widget iconButton({
   return SizedBox(
     width: size,
     height: size,
-    child: IconButton(
-      icon: icon,
-      tooltip: tooltip,
+    child: MiuixIconButton(
       onPressed: onPressed,
-      style: IconButton.styleFrom(
-        padding: EdgeInsets.zero,
-        iconSize: iconSize ?? size / 2,
-        backgroundColor: backgroundColor,
-        foregroundColor: foregroundColor,
+      backgroundColor: backgroundColor,
+      cornerRadius: size / 2,
+      minWidth: size,
+      minHeight: size,
+      child: IconTheme(
+        data: IconThemeData(
+          size: iconSize ?? size / 2,
+          color: foregroundColor,
+        ),
+        child: icon,
       ),
     ),
   );
