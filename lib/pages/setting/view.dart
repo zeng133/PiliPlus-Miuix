@@ -13,6 +13,7 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
@@ -172,10 +173,6 @@ class _SettingPageState extends State<SettingPage> {
 
   Widget _buildList(ThemeData theme) {
     final padding = MediaQuery.viewPaddingOf(context);
-    TextStyle titleStyle = theme.textTheme.titleMedium!;
-    TextStyle subTitleStyle = theme.textTheme.labelMedium!.copyWith(
-      color: theme.colorScheme.outline,
-    );
     return ListView(
       padding: EdgeInsets.only(bottom: padding.bottom + 100),
       children: [
@@ -183,35 +180,41 @@ class _SettingPageState extends State<SettingPage> {
         ..._items
             .take(_items.length - 1)
             .map(
-              (item) => ListTile(
-                tileColor: _getTileColor(theme, item.type),
-                onTap: () => _toPage(item.type),
-                leading: item.icon,
-                title: Text(item.type.title, style: titleStyle),
-                subtitle: item.subtitle == null
-                    ? null
-                    : Text(item.subtitle!, style: subTitleStyle),
+              (item) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _getTileColor(theme, item.type),
+                ),
+                child: MiuixArrowPreference(
+                  title: item.type.title,
+                  summary: item.subtitle,
+                  startAction: item.icon,
+                  onClick: () => _toPage(item.type),
+                ),
               ),
             ),
-        ListTile(
-          onTap: () => LoginPageController.switchAccountDialog(context),
-          leading: const Icon(Icons.switch_account_outlined),
-          title: Text('切换账号', style: titleStyle),
+        MiuixArrowPreference(
+          title: '切换账号',
+          startAction: const Icon(Icons.switch_account_outlined),
+          onClick: () => LoginPageController.switchAccountDialog(context),
         ),
         Obx(
           () => _noAccount.value
               ? const SizedBox.shrink()
-              : ListTile(
-                  leading: const Icon(Icons.logout_outlined),
-                  onTap: () => _logoutDialog(context),
-                  title: Text('退出登录', style: titleStyle),
+              : MiuixArrowPreference(
+                  title: '退出登录',
+                  startAction: const Icon(Icons.logout_outlined),
+                  onClick: () => _logoutDialog(context),
                 ),
         ),
-        ListTile(
-          tileColor: _getTileColor(theme, _items.last.type),
-          onTap: () => _toPage(_items.last.type),
-          leading: _items.last.icon,
-          title: Text(_items.last.type.title, style: titleStyle),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: _getTileColor(theme, _items.last.type),
+          ),
+          child: MiuixArrowPreference(
+            title: _items.last.type.title,
+            startAction: _items.last.icon,
+            onClick: () => _toPage(_items.last.type),
+          ),
         ),
       ],
     );
