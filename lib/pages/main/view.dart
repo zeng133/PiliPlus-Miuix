@@ -153,7 +153,29 @@ class _MainAppState extends PopScopeState<MainApp>
   Widget? get _bottomNav {
     Widget? bottomNav;
     if (_mainController.navigationBars.length > 1) {
-      if (_mainController.floatingNavBar) {
+      if (_mainController.floatingNavBar &&
+          _mainController.navigationBars.length <= 5) {
+        bottomNav = Obx(
+          () => MiuixFloatingNavigationBar(
+            defaultWindowInsetsPadding: true,
+            children: _mainController.navigationBars
+                .map(
+                  (e) => MiuixFloatingNavigationBarItem(
+                    selected: _mainController.selectedIndex.value ==
+                        _mainController.navigationBars.indexOf(e),
+                    onPressed: () => _mainController.setIndex(
+                      _mainController.navigationBars.indexOf(e),
+                    ),
+                    label: e.label,
+                    icon: _buildIcon(type: e),
+                  ),
+                )
+                .toList(),
+          ),
+        );
+      } else if (_mainController.floatingNavBar) {
+        // Keep the legacy implementation for configurations beyond Miuix's
+        // supported 2..5 floating destinations.
         bottomNav = Obx(
           () => FloatingNavigationBar(
             onDestinationSelected: _mainController.setIndex,
@@ -169,11 +191,13 @@ class _MainAppState extends PopScopeState<MainApp>
                 .toList(),
           ),
         );
-      } else if (_mainController.enableMYBar) {
+      } else {
         bottomNav = Obx(
           () => MiuixNavigationBar(
             defaultWindowInsetsPadding: true,
-            mode: MiuixNavigationBarDisplayMode.iconAndText,
+            mode: _mainController.enableMYBar
+                ? MiuixNavigationBarDisplayMode.iconAndText
+                : MiuixNavigationBarDisplayMode.iconWithSelectedLabel,
             children: _mainController.navigationBars
                 .map(
                   (e) => MiuixNavigationBarItem(
@@ -184,26 +208,6 @@ class _MainAppState extends PopScopeState<MainApp>
                     ),
                     label: e.label,
                     icon: _buildIcon(type: e),
-                  ),
-                )
-                .toList(),
-          ),
-        );
-      } else {
-        bottomNav = Obx(
-          () => BottomNavigationBar(
-            currentIndex: _mainController.selectedIndex.value,
-            onTap: _mainController.setIndex,
-            iconSize: 16,
-            selectedFontSize: 12,
-            unselectedFontSize: 12,
-            type: .fixed,
-            items: _mainController.navigationBars
-                .map(
-                  (e) => BottomNavigationBarItem(
-                    label: e.label,
-                    icon: _buildIcon(type: e),
-                    activeIcon: _buildIcon(type: e, selected: true),
                   ),
                 )
                 .toList(),
