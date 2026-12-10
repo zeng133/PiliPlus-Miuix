@@ -1,4 +1,5 @@
 import 'package:get/get.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<bool> showConfirmDialog({
@@ -10,25 +11,56 @@ Future<bool> showConfirmDialog({
 }) async {
   return await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: title,
-          content: content,
-          actions: [
-            TextButton(
-              onPressed: Get.back,
-              child: Text(
-                '取消',
-                style: TextStyle(color: ColorScheme.of(context).outline),
+        builder: (dialogContext) => Dialog(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          child: MiuixCard(
+            cornerRadius: 24,
+            insideMargin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DefaultTextStyle(
+                    style: Theme.of(dialogContext).textTheme.titleLarge!,
+                    child: title,
+                  ),
+                  if (content != null) ...[
+                    const SizedBox(height: 12),
+                    DefaultTextStyle(
+                      style: Theme.of(dialogContext).textTheme.bodyMedium!,
+                      child: content,
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      MiuixTextButton(
+                        '取消',
+                        onPressed: () => Get.back(result: false),
+                      ),
+                      const SizedBox(width: 8),
+                      MiuixButton(
+                        onPressed: () {
+                          Get.back(result: true);
+                          onConfirm?.call();
+                        },
+                        colors: MiuixButtonDefaults.buttonColorsPrimary(
+                          dialogContext,
+                        ),
+                        child: const Text('确认'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            TextButton(
-              onPressed: () {
-                Get.back(result: true);
-                onConfirm?.call();
-              },
-              child: const Text('确认'),
-            ),
-          ],
+          ),
         ),
       ) ??
       false;
@@ -39,18 +71,14 @@ Widget _statusItem({
   required String text,
   required VoidCallback onTap,
 }) {
-  return ListTile(
-    dense: true,
+  return MiuixBasicComponent(
+    title: '标记为 $text',
     enabled: enabled,
-    title: Padding(
-      padding: const EdgeInsets.only(left: 10),
-      child: Text(
-        '标记为 $text',
-        style: const TextStyle(fontSize: 14),
-      ),
-    ),
-    trailing: !enabled ? const Icon(size: 22, Icons.check) : null,
-    onTap: onTap,
+    onClick: enabled ? onTap : null,
+    endActions: enabled
+        ? null
+        : const [Icon(Icons.check, size: 22)],
+    insideMargin: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
   );
 }
 
@@ -62,39 +90,45 @@ void showPgcFollowDialog({
 }) {
   showDialog(
     context: context,
-    builder: (context) => SimpleDialog(
-      clipBehavior: Clip.hardEdge,
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-      children: [
-        ...const [
-          (followStatus: 3, title: '看过'),
-          (followStatus: 2, title: '在看'),
-          (followStatus: 1, title: '想看'),
-        ].map(
-          (item) => _statusItem(
-            enabled: followStatus != item.followStatus,
-            text: item.title,
-            onTap: () {
-              Get.back();
-              onUpdateStatus(item.followStatus);
-            },
-          ),
-        ),
-        ListTile(
-          dense: true,
-          title: Padding(
-            padding: const EdgeInsets.only(left: 10),
-            child: Text(
-              '取消$type',
-              style: const TextStyle(fontSize: 14),
+    builder: (context) => Dialog(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      child: MiuixCard(
+        cornerRadius: 24,
+        insideMargin: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ...const [
+              (followStatus: 3, title: '看过'),
+              (followStatus: 2, title: '在看'),
+              (followStatus: 1, title: '想看'),
+            ].map(
+              (item) => _statusItem(
+                enabled: followStatus != item.followStatus,
+                text: item.title,
+                onTap: () {
+                  Get.back();
+                  onUpdateStatus(item.followStatus);
+                },
+              ),
             ),
-          ),
-          onTap: () {
-            Get.back();
-            onUpdateStatus(-1);
-          },
+            MiuixBasicComponent(
+              title: '取消$type',
+              onClick: () {
+                Get.back();
+                onUpdateStatus(-1);
+              },
+              insideMargin: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 12,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     ),
   );
 }
