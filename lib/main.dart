@@ -41,6 +41,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -349,6 +350,24 @@ class MyApp extends StatelessWidget {
         child: child!,
       );
     }
+    final customColor = Pref.customColor;
+    final brandColor =
+        colorThemeTypes.elementAtOrNull(customColor)?.color ??
+        Color(customColor);
+    final themeMode = Pref.themeMode;
+    final isDark = switch (themeMode) {
+      ThemeMode.dark => true,
+      ThemeMode.light => false,
+      ThemeMode.system => null,
+    };
+    child = MiuixThemeController(
+      colorSchemeMode: Pref.dynamicColor
+          ? MiuixColorSchemeMode.monetSystem
+          : MiuixColorSchemeMode.system,
+      keyColor: brandColor,
+      isDark: isDark,
+      child: child,
+    );
     if (PlatformUtils.isDesktop) {
       return BackDetector(
         onBack: _onBack,
