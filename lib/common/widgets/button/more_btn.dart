@@ -1,3 +1,4 @@
+import 'package:flutter_miuix/miuix.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget moreTextButton({
@@ -6,29 +7,23 @@ Widget moreTextButton({
   EdgeInsets? padding,
   Color? color,
 }) {
-  Widget child = Text.rich(
-    style: TextStyle(color: color, height: 1),
-    strutStyle: const StrutStyle(leading: 0, height: 1),
-    TextSpan(
+  return MiuixButton(
+    onPressed: onTap,
+    insideMargin:
+        padding ?? const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        TextSpan(text: text),
-        WidgetSpan(
-          alignment: PlaceholderAlignment.middle,
-          child: Icon(
-            size: 22,
-            color: color,
-            Icons.keyboard_arrow_right,
-          ),
+        Text(
+          text,
+          style: TextStyle(color: color, height: 1),
+        ),
+        Icon(
+          Icons.keyboard_arrow_right,
+          size: 22,
+          color: color,
         ),
       ],
     ),
-  );
-  if (padding != null) {
-    child = Padding(padding: padding, child: child);
-  }
-  return GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    child: child,
   );
 }
