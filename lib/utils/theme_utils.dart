@@ -233,11 +233,6 @@ abstract final class ThemeUtils {
           borderRadius: BorderRadius.all(Radius.circular(16)),
         ),
       ),
-      filledButtonTheme: const FilledButtonThemeData(
-        style: ButtonStyle(
-          shadowColor: WidgetStatePropertyAll(Colors.transparent),
-        ),
-      ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: ZoomPageTransitionsBuilder(),
