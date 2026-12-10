@@ -1,4 +1,4 @@
-import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
 
 class NormalItem extends StatefulWidget {
@@ -42,18 +42,24 @@ class _NormalItemState extends State<NormalItem> {
         ),
       );
     }
-    return ListTile(
-      contentPadding: widget.contentPadding,
-      onTap: widget.onTap == null
+    return MiuixBasicComponent(
+      insideMargin:
+          widget.contentPadding ?? MiuixBasicComponentDefaults.insideMargin,
+      onClick: widget.onTap == null
           ? null
           : () => widget.onTap!(context, refresh),
-      title: Text(
-        widget.title ?? widget.getTitle!(),
-        style: widget.titleStyle ?? theme.textTheme.titleMedium!,
-      ),
-      subtitle: subtitle,
-      leading: widget.leading,
-      trailing: widget.getTrailing?.call(theme),
+      startAction: widget.leading,
+      endActions: [
+        if (widget.getTrailing?.call(theme) case final trailing?)
+          trailing,
+      ],
+      content: [
+        Text(
+          widget.title ?? widget.getTitle!(),
+          style: widget.titleStyle ?? theme.textTheme.titleMedium!,
+        ),
+        if (subtitle != null) subtitle,
+      ],
     );
   }
 
