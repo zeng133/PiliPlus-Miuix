@@ -92,6 +92,18 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
       color: theme.colorScheme.outline,
     );
 
+    if (!widget.isSplit && widget.onTap == null) {
+      return MiuixSwitchPreference(
+        title: widget.title,
+        summary: widget.subtitle,
+        value: val,
+        onChanged: switchChange,
+        startAction: widget.leading,
+        insideMargin:
+            widget.contentPadding ?? MiuixBasicComponentDefaults.insideMargin,
+      );
+    }
+
     final switchBtn = MiuixSwitch(
       value: val,
       onChanged: switchChange,
