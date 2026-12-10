@@ -18,6 +18,7 @@ import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nativeapi/nativeapi.dart' as nativeapi;
@@ -169,16 +170,19 @@ class _MainAppState extends PopScopeState<MainApp>
         );
       } else if (_mainController.enableMYBar) {
         bottomNav = Obx(
-          () => NavigationBar(
-            maintainBottomViewPadding: true,
-            onDestinationSelected: _mainController.setIndex,
-            selectedIndex: _mainController.selectedIndex.value,
-            destinations: _mainController.navigationBars
+          () => MiuixNavigationBar(
+            defaultWindowInsetsPadding: true,
+            mode: MiuixNavigationBarDisplayMode.iconAndText,
+            children: _mainController.navigationBars
                 .map(
-                  (e) => NavigationDestination(
+                  (e) => MiuixNavigationBarItem(
+                    selected: _mainController.selectedIndex.value ==
+                        _mainController.navigationBars.indexOf(e),
+                    onPressed: () => _mainController.setIndex(
+                      _mainController.navigationBars.indexOf(e),
+                    ),
                     label: e.label,
                     icon: _buildIcon(type: e),
-                    selectedIcon: _buildIcon(type: e, selected: true),
                   ),
                 )
                 .toList(),
