@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/slotted_layout_helper.dart';
 import 'package:flutter/rendering.dart' show ChildLayoutHelper;
+import 'package:flutter_miuix/miuix.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SimpleScaffold extends StatelessWidget {
@@ -24,11 +25,43 @@ class SimpleScaffold extends StatelessWidget {
       color: backgroundColor,
       child: ScaffoldLayout(
         fab: fab,
-        appBar: appBar,
+        appBar: _adaptAppBar(context),
         body: body,
       ),
     );
   }
+  Widget? _adaptAppBar(BuildContext context) {
+    final bar = appBar;
+    if (bar is! AppBar) return bar;
+
+    final title = bar.title;
+    final titleText = title is Text
+        ? (title.data ?? title.textSpan?.toPlainText() ?? '')
+        : '';
+
+    Widget? leading = bar.leading;
+    if (leading == null &&
+        bar.automaticallyImplyLeading &&
+        Navigator.canPop(context)) {
+      leading = MiuixIconButton(
+        onPressed: () => Navigator.maybePop(context),
+        child: const Icon(Icons.arrow_back),
+      );
+    }
+
+    // Non-text custom titles retain the original AppBar to avoid losing
+    // interactive title widgets or their layout semantics.
+    if (titleText.isEmpty && title != null) return bar;
+
+    return MiuixSmallTopAppBar(
+      title: titleText,
+      color: bar.backgroundColor ?? Theme.of(context).colorScheme.surface,
+      navigationIcon: leading,
+      actions: bar.actions,
+      defaultWindowInsetsPadding: true,
+    );
+  }
+
 }
 
 enum ScaffoldType { fab, appBar, body }
