@@ -109,16 +109,20 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
       onChanged: switchChange,
     );
 
-    Widget child(Widget? trailing) => ListTile(
-      contentPadding: widget.contentPadding,
+    Widget child(Widget? trailing) => MiuixBasicComponent(
+      insideMargin:
+          widget.contentPadding ?? MiuixBasicComponentDefaults.insideMargin,
       enabled: widget.onTap == null ? true : val,
-      onTap: widget.onTap == null ? switchChange : () => widget.onTap!(context),
-      title: Text(widget.title, style: titleStyle),
-      subtitle: widget.subtitle != null
-          ? Text(widget.subtitle!, style: subTitleStyle)
-          : null,
-      leading: widget.leading,
-      trailing: trailing,
+      onClick: widget.onTap == null
+          ? switchChange
+          : () => widget.onTap!(context),
+      startAction: widget.leading,
+      endActions: trailing == null ? null : [trailing],
+      content: [
+        Text(widget.title, style: titleStyle),
+        if (widget.subtitle != null)
+          Text(widget.subtitle!, style: subTitleStyle),
+      ],
     );
 
     if (widget.isSplit) {
