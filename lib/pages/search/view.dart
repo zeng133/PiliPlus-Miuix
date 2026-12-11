@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/disabled_icon.dart';
+import 'package:PiliPlus/common/widgets/button/icon_button.dart' as miuix_buttons;
+import 'package:flutter_miuix/miuix.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/sliver_wrap.dart';
@@ -94,24 +96,39 @@ class _SearchPageState extends State<SearchPage> {
     actions: [
       Obx(
         () => _searchController.showUidBtn.value
-            ? IconButton(
-                tooltip: 'UID搜索用户',
-                icon: const Icon(Icons.person_outline, size: 22),
-                onPressed: () => Get.toNamed(
-                  '/member?mid=${_searchController.controller.text}',
+            ? Tooltip(
+                message: 'UID搜索用户',
+                child: miuix_buttons.iconButton(
+                  context: context,
+                  size: 40,
+                  iconSize: 22,
+                  icon: const Icon(Icons.person_outline),
+                  onPressed: () => Get.toNamed(
+                    '/member?mid=${_searchController.controller.text}',
+                  ),
                 ),
               )
             : const SizedBox.shrink(),
       ),
-      IconButton(
-        tooltip: '清空',
-        icon: const Icon(Icons.clear, size: 22),
-        onPressed: _searchController.onClear,
+      Tooltip(
+        message: '清空',
+        child: miuix_buttons.iconButton(
+          context: context,
+          size: 40,
+          iconSize: 22,
+          icon: const Icon(Icons.clear),
+          onPressed: _searchController.onClear,
+        ),
       ),
-      IconButton(
-        tooltip: '搜索',
-        onPressed: _searchController.submit,
-        icon: const Icon(Icons.search, size: 22),
+      Tooltip(
+        message: '搜索',
+        child: miuix_buttons.iconButton(
+          context: context,
+          size: 40,
+          iconSize: 22,
+          icon: const Icon(Icons.search),
+          onPressed: _searchController.submit,
+        ),
       ),
       const SizedBox(width: 10),
     ],
@@ -375,55 +392,53 @@ class _SearchPageState extends State<SearchPage> {
   Widget get _recordBtn => Obx(
     () {
       bool enable = _searchController.recordSearchHistory.value;
-      return IconButton(
-        iconSize: 22,
-        tooltip: enable ? '记录搜索' : '无痕搜索',
-        icon: DisabledIcon(
-          disable: !enable,
-          child: Icon(
-            Icons.history,
-            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+      return Tooltip(
+        message: enable ? '记录搜索' : '无痕搜索',
+        child: miuix_buttons.iconButton(
+          context: context,
+          size: 36,
+          iconSize: 22,
+          icon: DisabledIcon(
+            disable: !enable,
+            child: Icon(
+              Icons.history,
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+            ),
           ),
+          onPressed: () {
+            enable = !enable;
+            _searchController.recordSearchHistory.value = enable;
+            GStorage.setting.put(
+              SettingBoxKey.recordSearchHistory,
+              enable,
+            );
+          },
         ),
-        style: const ButtonStyle(
-          visualDensity: .comfortable,
-          tapTargetSize: .shrinkWrap,
-          padding: WidgetStatePropertyAll(.zero),
-        ),
-        onPressed: () {
-          enable = !enable;
-          _searchController.recordSearchHistory.value = enable;
-          GStorage.setting.put(
-            SettingBoxKey.recordSearchHistory,
-            enable,
-          );
-        },
       );
     },
   );
 
-  Widget get _exportBtn => IconButton(
-    iconSize: 22,
-    tooltip: '导入/导出历史记录',
-    icon: Icon(
-      Icons.import_export_outlined,
-      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
-    ),
-    style: const ButtonStyle(
-      visualDensity: .comfortable,
-      tapTargetSize: .shrinkWrap,
-      padding: WidgetStatePropertyAll(.zero),
-    ),
-    onPressed: () => showImportExportDialog<List>(
-      context,
-      title: '历史记录',
-      localFileName: () => 'search',
-      onExport: () => jsonEncode(_searchController.historyList),
-      onImport: (json) {
-        final list = List<String>.from(json);
-        _searchController.historyList.value = list;
-        GStorage.historyWord.put('cacheList', list);
-      },
+  Widget get _exportBtn => Tooltip(
+    message: '导入/导出历史记录',
+    child: miuix_buttons.iconButton(
+      context: context,
+      size: 36,
+      iconSize: 22,
+      icon: Icon(
+        Icons.import_export_outlined,
+        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+      ),
+      onPressed: () => showImportExportDialog<List>(
+        context,
+        title: '历史记录',
+        localFileName: () => 'search',
+        onExport: () => jsonEncode(_searchController.historyList),
+        onImport: (json) {
+          final list = List<String>.from(json);
+          _searchController.historyList.value = list;
+          GStorage.historyWord.put('cacheList', list);
+        },
+      ),
     ),
   );
 
