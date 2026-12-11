@@ -35,16 +35,18 @@ class SearchText extends StatelessWidget {
   Widget build(BuildContext context) {
     late final colorScheme = ColorScheme.of(context);
     final hasLongPress = onLongPress != null;
-    return Material(
-      color: bgColor ?? colorScheme.onInverseSurface,
-      borderRadius: borderRadius,
-      child: InkWell(
-        onTap: () => onTap?.call(text),
-        onLongPress: hasLongPress ? () => onLongPress!(text) : null,
-        onSecondaryTap: hasLongPress && !PlatformUtils.isMobile
-            ? () => onLongPress!(text)
-            : null,
-        borderRadius: borderRadius,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap == null ? null : () => onTap!(text),
+      onLongPress: hasLongPress ? () => onLongPress!(text) : null,
+      onSecondaryTap: hasLongPress && !PlatformUtils.isMobile
+          ? () => onLongPress!(text)
+          : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: bgColor ?? colorScheme.onInverseSurface,
+          borderRadius: borderRadius,
+        ),
         child: Padding(
           padding: padding,
           child: Text(
