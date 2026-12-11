@@ -318,9 +318,7 @@ class MyApp extends StatelessWidget {
         routeObserver,
         FlutterSmartDialog.observer,
       ],
-      scrollBehavior: PlatformUtils.isDesktop
-          ? const CustomScrollBehavior()
-          : null,
+      scrollBehavior: const CustomScrollBehavior(),
     );
   }
 
@@ -360,9 +358,14 @@ class MyApp extends StatelessWidget {
       ThemeMode.light => false,
       ThemeMode.system => null,
     };
+    final useMiuixDefaultColor = Pref.useMiuixDefaultColor;
     child = MiuixThemeController(
-      colorSchemeMode: MiuixColorSchemeMode.monetSystem,
-      keyColor: Pref.dynamicColor ? null : brandColor,
+      colorSchemeMode: useMiuixDefaultColor
+          ? MiuixColorSchemeMode.system
+          : MiuixColorSchemeMode.monetSystem,
+      keyColor: useMiuixDefaultColor || Pref.dynamicColor
+          ? null
+          : brandColor,
       isDark: isDark,
       child: child,
     );
