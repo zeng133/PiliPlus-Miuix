@@ -38,53 +38,52 @@ class SliverHotKeyword extends StatelessWidget {
         children: hotSearchList
             .map(
               (i) => GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onClick?.call(i.keyword),
-                  child: Padding(
-                    padding: const .only(left: 2, right: 10),
-                    child: Tooltip(
-                      message: i.showName,
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Padding(
-                              padding: const .fromLTRB(6, 5, 0, 5),
-                              child: Text(
-                                i.showName,
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                                style: const TextStyle(fontSize: 14),
-                              ),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onClick?.call(i.keyword),
+                child: Padding(
+                  padding: const .only(left: 2, right: 10),
+                  child: Tooltip(
+                    message: i.showName,
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Padding(
+                            padding: const .fromLTRB(6, 5, 0, 5),
+                            child: Text(
+                              i.showName,
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                              style: const TextStyle(fontSize: 14),
                             ),
                           ),
-                          if (!i.icon.isNullOrEmpty)
-                            Padding(
-                              padding: const .only(left: 4),
-                              child: CachedNetworkImage(
-                                height: 15,
-                                memCacheHeight: cacheHeight,
-                                imageUrl: ImageUtils.thumbnailUrl(i.icon!),
-                                placeholder: (_, _) => const SizedBox.shrink(),
-                              ),
-                            )
-                          else if (i.showLiveIcon == true)
-                            Padding(
-                              padding: const .only(left: 4),
-                              child: Image.asset(
-                                Assets.livingRect,
-                                width: 48,
-                                height: 15,
-                                cacheHeight: cacheHeight,
-                              ),
-                            )
-                          else if (i.recommendReason?.isNotEmpty == true)
-                            Text(i.recommendReason!, style: style),
-                        ],
-                      ),
+                        ),
+                        if (!i.icon.isNullOrEmpty)
+                          Padding(
+                            padding: const .only(left: 4),
+                            child: CachedNetworkImage(
+                              height: 15,
+                              memCacheHeight: cacheHeight,
+                              imageUrl: ImageUtils.thumbnailUrl(i.icon!),
+                              placeholder: (_, _) => const SizedBox.shrink(),
+                            ),
+                          )
+                        else if (i.showLiveIcon == true)
+                          Padding(
+                            padding: const .only(left: 4),
+                            child: Image.asset(
+                              Assets.livingRect,
+                              width: 48,
+                              height: 15,
+                              cacheHeight: cacheHeight,
+                            ),
+                          )
+                        else if (i.recommendReason?.isNotEmpty == true)
+                          Text(i.recommendReason!, style: style),
+                      ],
                     ),
                   ),
                 ),
-              )
+              ),
             )
             .toList(),
       ),
