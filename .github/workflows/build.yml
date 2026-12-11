@@ -113,10 +113,18 @@ jobs:
 
             - name: Rename
               run: |
-                  for file in build/app/outputs/flutter-apk/app-arm64-v8a-release.apk; do
-                    abi=$(echo "$file" | sed -E 's|.*app-(.*)-release\.apk|\1|')
-                    mv "$file" "PiliPlus_android_${{ env.version }}_${abi}.apk"
-                  done
+                  output_dir="build/app/outputs/flutter-apk"
+                  if [ -f "$output_dir/app-arm64-v8a-release.apk" ]; then
+                    apk="$output_dir/app-arm64-v8a-release.apk"
+                  elif [ -f "$output_dir/app-release.apk" ]; then
+                    apk="$output_dir/app-release.apk"
+                  else
+                    echo "No release APK found in $output_dir"
+                    ls -lah "$output_dir" || true
+                    exit 1
+                  fi
+
+                  mv "$apk" "PiliPlus_android_${{ env.version }}_arm64-v8a.apk"
               shell: bash
 
             - name: Release
