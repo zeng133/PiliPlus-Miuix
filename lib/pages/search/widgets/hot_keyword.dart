@@ -37,11 +37,8 @@ class SliverHotKeyword extends StatelessWidget {
         crossAxisCount: 2,
         children: hotSearchList
             .map(
-              (i) => Material(
-                type: .transparency,
-                borderRadius: const .all(.circular(3)),
-                child: InkWell(
-                  borderRadius: const .all(.circular(3)),
+              (i) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => onClick?.call(i.keyword),
                   child: Padding(
                     padding: const .only(left: 2, right: 10),
@@ -87,7 +84,7 @@ class SliverHotKeyword extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
+              )
             )
             .toList(),
       ),
