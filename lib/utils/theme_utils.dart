@@ -64,7 +64,8 @@ abstract final class ThemeUtils {
       visualDensity: VisualDensity.standard,
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
+      // Immediate pressed-state feedback; keep splash disabled to avoid delayed ripples.
+      highlightColor: colorScheme.onSurface.withValues(alpha: 0.085),
       hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
       focusColor: colorScheme.onSurface.withValues(alpha: 0.08),
       iconButtonTheme: IconButtonThemeData(
