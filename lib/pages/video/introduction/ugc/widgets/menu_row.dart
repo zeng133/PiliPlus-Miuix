@@ -19,27 +19,24 @@ class ActionRowLineItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    return Material(
-      color: selectStatus ? colorScheme.secondaryContainer : null,
-      type: selectStatus ? MaterialType.canvas : MaterialType.transparency,
-      borderRadius: const BorderRadius.all(Radius.circular(30)),
-      child: InkWell(
-        borderRadius: const BorderRadius.all(Radius.circular(30)),
-        onTap: () => {
-          feedBack(),
-          onTap?.call(),
-        },
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(13, 5.5, 13, 4.5),
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.all(Radius.circular(30)),
-            border: Border.all(
-              color: selectStatus
-                  ? Colors.transparent
-                  : colorScheme.secondaryContainer,
-            ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        feedBack();
+        onTap?.call();
+      },
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(13, 5.5, 13, 4.5),
+        decoration: BoxDecoration(
+          color: selectStatus ? colorScheme.secondaryContainer : null,
+          borderRadius: const BorderRadius.all(Radius.circular(30)),
+          border: Border.all(
+            color: selectStatus
+                ? Colors.transparent
+                : colorScheme.secondaryContainer,
           ),
-          child: Row(
+        ),
+        child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (iconData != null)
@@ -86,26 +83,22 @@ class ActionIconItem extends StatelessWidget {
     final colorScheme = ColorScheme.of(context);
     return Tooltip(
       message: tooltip,
-      child: Material(
-        type: .transparency,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: () => {
-            feedBack(),
-            onTap(),
-          },
-          child: Container(
-            padding: const .all(5),
-            decoration: BoxDecoration(
-              shape: .circle,
-              border: Border.all(color: colorScheme.secondaryContainer),
-            ),
-            child: Icon(
-              iconData,
-              size: 20,
-              color: colorScheme.onSurfaceVariant,
-            ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          feedBack();
+          onTap();
+        },
+        child: Container(
+          padding: const .all(5),
+          decoration: BoxDecoration(
+            shape: .circle,
+            border: Border.all(color: colorScheme.secondaryContainer),
+          ),
+          child: Icon(
+            iconData,
+            size: 20,
+            color: colorScheme.onSurfaceVariant,
           ),
         ),
       ),
