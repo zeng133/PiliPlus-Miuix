@@ -24,7 +24,7 @@ class ToolbarIconButton extends StatelessWidget {
         tooltip: tooltip,
         onPressed: onPressed,
         icon: icon,
-        highlightColor: colorScheme.secondaryContainer,
+        highlightColor: colorScheme.onSurface.withValues(alpha: 0.10),
         color: selected
             ? colorScheme.onSecondaryContainer
             : colorScheme.outline,
