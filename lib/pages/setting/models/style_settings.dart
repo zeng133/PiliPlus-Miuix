@@ -362,6 +362,14 @@ List<SettingsModel> get styleSettings => [
       }
     },
   ),
+  SwitchModel(
+    leading: const Icon(Icons.palette_outlined),
+    title: '使用 Miuix 默认配色',
+    subtitle: '开启后 Miuix 组件使用原生浅色/深色配色；关闭后跟随应用主题色',
+    setKey: SettingBoxKey.useMiuixDefaultColor,
+    defaultVal: true,
+    onChanged: (_) => Get.updateMyAppTheme(),
+  ),
   NormalModel(
     onTap: (context, setState) => Get.toNamed('/colorSetting'),
     leading: const Icon(Icons.color_lens_outlined),
