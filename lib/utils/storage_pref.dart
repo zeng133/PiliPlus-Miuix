@@ -755,6 +755,9 @@ abstract final class Pref {
       !Platform.isIOS &&
       _setting.get(SettingBoxKey.dynamicColor, defaultValue: true);
 
+  static bool get useMiuixDefaultColor =>
+      _setting.get(SettingBoxKey.useMiuixDefaultColor, defaultValue: true);
+
   static bool get enableSystemProxy =>
       _setting.get(SettingBoxKey.enableSystemProxy, defaultValue: false);
 
