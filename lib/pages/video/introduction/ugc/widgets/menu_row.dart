@@ -60,7 +60,6 @@ class ActionRowLineItem extends StatelessWidget {
               ),
             ],
           ),
-        ),
       ),
     );
   }
