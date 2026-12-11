@@ -1,3 +1,4 @@
+import 'package:flutter_miuix/miuix.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ToolbarIconButton extends StatelessWidget {
@@ -20,21 +21,20 @@ class ToolbarIconButton extends StatelessWidget {
     return SizedBox(
       width: 36,
       height: 36,
-      child: IconButton(
-        tooltip: tooltip,
+      child: MiuixIconButton(
         onPressed: onPressed,
-        icon: icon,
-        highlightColor: colorScheme.onSurface.withValues(alpha: 0.10),
-        color: selected
-            ? colorScheme.onSecondaryContainer
-            : colorScheme.outline,
-        style: ButtonStyle(
-          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-          backgroundColor: WidgetStatePropertyAll(
-            selected ? colorScheme.secondaryContainer : null,
+        minWidth: 36,
+        minHeight: 36,
+        cornerRadius: 18,
+        backgroundColor: selected ? colorScheme.secondaryContainer : null,
+        child: IconTheme(
+          data: IconThemeData(
+            color: selected
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.outline,
           ),
+          child: icon,
         ),
       ),
     );
-  }
-}
+  }}
