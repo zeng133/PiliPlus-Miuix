@@ -18,10 +18,12 @@ class ToolbarIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    return SizedBox(
-      width: 36,
-      height: 36,
-      child: MiuixIconButton(
+    return Tooltip(
+      message: tooltip ?? '',
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: MiuixIconButton(
         onPressed: onPressed,
         minWidth: 36,
         minHeight: 36,
@@ -35,6 +37,8 @@ class ToolbarIconButton extends StatelessWidget {
           ),
           child: icon,
         ),
+        ),
       ),
     );
-  }}
+  }
+}
