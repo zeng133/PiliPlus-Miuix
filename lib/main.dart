@@ -306,7 +306,6 @@ class MyApp extends StatelessWidget {
       initialRoute: '/',
       getPages: Routes.getPages,
       defaultTransition: Transition.rightToLeftWithFade,
-      transitionDuration: const Duration(milliseconds: 320),
       builder: FlutterSmartDialog.init(
         toastBuilder: CustomToast.new,
         loadingBuilder: LoadingWidget.new,
