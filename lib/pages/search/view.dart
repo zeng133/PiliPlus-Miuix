@@ -155,8 +155,8 @@ class _SearchPageState extends State<SearchPage> {
           ? SliverList.list(
               children: list
                   .map(
-                    (item) => InkWell(
-                      borderRadius: const .all(.circular(4)),
+                    (item) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => _searchController.onClickKeyword(
                         item.term!,
                         clearSuggest: false,
