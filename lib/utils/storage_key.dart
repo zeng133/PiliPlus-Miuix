@@ -236,6 +236,7 @@ abstract final class SettingBoxKey {
       appFontWeightV2 = 'appFontWeightV2',
       dynamicColor = 'dynamicColor',
       customColor = 'customColor',
+      useMiuixDefaultColor = 'useMiuixDefaultColor',
       displayMode = 'displayMode',
       smallCardWidth = 'smallCardWidth',
       recommendCardWidth = 'recommendCardWidth',
