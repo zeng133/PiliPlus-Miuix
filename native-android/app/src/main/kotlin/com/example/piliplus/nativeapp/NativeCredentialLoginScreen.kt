@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,9 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.piliplus.nativeapp.data.repository.BiliLoginRepository
 import kotlinx.coroutines.delay
@@ -25,6 +21,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -54,23 +51,21 @@ internal fun NativeCredentialLoginScreen(mode: String, onLoginSuccess: () -> Uni
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (mode == "password") {
-                BasicTextField(
+                TextField(
                     value = username,
                     onValueChange = { username = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
-                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
-                    },
-                    textStyle = MiuixTheme.textStyles.body1,
-                    decorationBox = { inner -> if (username.isEmpty()) Text("手机号 / 邮箱"); inner() },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "手机号 / 邮箱",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true
                 )
-                BasicTextField(
+                TextField(
                     value = password,
                     onValueChange = { password = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
-                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
-                    },
-                    textStyle = MiuixTheme.textStyles.body1,
-                    decorationBox = { inner -> if (password.isEmpty()) Text("密码"); inner() },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "密码",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
                 )
                 Button(
                     onClick = {
@@ -92,32 +87,29 @@ internal fun NativeCredentialLoginScreen(mode: String, onLoginSuccess: () -> Uni
                     enabled = !busy && username.isNotBlank() && password.isNotBlank(),
                 ) { Text(if (busy) "登录中…" else "登录") }
             } else {
-                BasicTextField(
+                TextField(
                     value = countryCode,
                     onValueChange = { countryCode = it.filter(Char::isDigit) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
-                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
-                    },
-                    textStyle = MiuixTheme.textStyles.body1,
-                    decorationBox = { inner -> if (countryCode.isEmpty()) Text("国际区号，例如 86 / 81"); inner() },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "国际区号，例如 86 / 81",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true
                 )
-                BasicTextField(
+                TextField(
                     value = phone,
                     onValueChange = { phone = it.filter(Char::isDigit) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
-                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
-                    },
-                    textStyle = MiuixTheme.textStyles.body1,
-                    decorationBox = { inner -> if (phone.isEmpty()) Text("手机号"); inner() },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "手机号",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone)
                 )
-                BasicTextField(
+                TextField(
                     value = smsCode,
                     onValueChange = { smsCode = it.filter(Char::isDigit) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
-                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
-                    },
-                    textStyle = MiuixTheme.textStyles.body1,
-                    decorationBox = { inner -> if (smsCode.isEmpty()) Text("短信验证码"); inner() },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "短信验证码",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
                 )
                 Button(
                     onClick = {
