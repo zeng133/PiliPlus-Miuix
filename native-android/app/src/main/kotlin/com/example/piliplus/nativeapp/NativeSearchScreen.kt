@@ -44,7 +44,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun NativeSearchScreen(onBack: () -> Unit) {
+internal fun NativeSearchScreen(onBack: () -> Unit, onOpenVideo: (Long, String) -> Unit) {
     val context = LocalContext.current
     val repository = remember { SearchRepository() }
     val scope = rememberCoroutineScope()
@@ -105,9 +105,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(imageVector = MiuixIcons.Light.Back, contentDescription = "返回", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onBackground)
-            }
+            BackNavigationIcon(onClick = onBack)
             TextField(
                 value = keyword,
                 onValueChange = {
@@ -181,7 +179,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
                 }
             } else if (results != null) {
                 items(results!!, key = { if (it.aid != 0L) it.aid else it.bvid.hashCode().toLong() }) { item ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().clickable { onOpenVideo(item.aid, item.bvid) }) {
                         Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AsyncImage(model = item.cover, contentDescription = null, modifier = Modifier.weight(0.38f))
                             Column(modifier = Modifier.weight(0.62f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
