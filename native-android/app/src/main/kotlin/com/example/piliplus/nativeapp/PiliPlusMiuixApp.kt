@@ -92,9 +92,14 @@ fun PiliPlusMiuixApp() {
     val context = LocalContext.current
     val appearancePrefs = remember { context.getSharedPreferences("native_appearance", Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedVideo by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
+        if (selectedVideo != null) {
+            val video = selectedVideo!!
+            NativeVideoDetailScreen(aid = video.first, bvid = video.second, onBack = { selectedVideo = null })
+        } else {
         val items = listOf(
             NavigationItem("首页", HomeNavIcon),
             NavigationItem("设置", SettingsNavIcon),
@@ -119,7 +124,7 @@ fun PiliPlusMiuixApp() {
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 Box(modifier = if (selectedTab == 0) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
-                    NativeHomeScreen()
+                    NativeHomeScreen(onOpenVideo = { aid, bvid -> selectedVideo = aid to bvid })
                 }
                 Box(modifier = if (selectedTab == 1) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
                     NativeSettingsScreen(
@@ -135,11 +140,12 @@ fun PiliPlusMiuixApp() {
                 }
             }
         }
+        }
     }
 }
 
 @Composable
-private fun NativeHomeScreen() {
+private fun NativeHomeScreen(onOpenVideo: (Long, String) -> Unit) {
     val repository = remember { PopularVideoRepository() }
     val scope = rememberCoroutineScope()
     var videos by remember { mutableStateOf<List<PopularVideo>>(emptyList()) }
@@ -165,7 +171,7 @@ private fun NativeHomeScreen() {
     LaunchedEffect(Unit) { refresh() }
 
     if (showSearch) {
-        NativeSearchScreen(onBack = { showSearch = false })
+        NativeSearchScreen(onBack = { showSearch = false }, onOpenVideo = onOpenVideo)
     } else Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -210,7 +216,7 @@ private fun NativeHomeScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(videos, key = { it.aid }) { video ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().clickable { onOpenVideo(video.aid, "") }) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
