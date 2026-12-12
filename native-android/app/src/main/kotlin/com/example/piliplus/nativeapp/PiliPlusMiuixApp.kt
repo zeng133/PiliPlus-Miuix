@@ -8,14 +8,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import com.example.piliplus.nativeapp.data.model.PopularVideo
+import com.example.piliplus.nativeapp.data.repository.PopularVideoRepository
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
@@ -36,85 +40,46 @@ import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 private val HomeNavIcon: ImageVector = ImageVector.Builder(
-    name = "Home",
-    defaultWidth = 24.dp,
-    defaultHeight = 24.dp,
-    viewportWidth = 24f,
-    viewportHeight = 24f,
+    name = "Home", defaultWidth = 24.dp, defaultHeight = 24.dp,
+    viewportWidth = 24f, viewportHeight = 24f,
 ).apply {
     path(fill = SolidColor(Color.Black)) {
-        moveTo(3f, 10f)
-        lineTo(12f, 3f)
-        lineTo(21f, 10f)
-        lineTo(19f, 10f)
-        lineTo(19f, 21f)
-        lineTo(5f, 21f)
-        lineTo(5f, 10f)
-        close()
+        moveTo(3f, 10f); lineTo(12f, 3f); lineTo(21f, 10f)
+        lineTo(19f, 10f); lineTo(19f, 21f); lineTo(5f, 21f)
+        lineTo(5f, 10f); close()
     }
 }.build()
 
 private val SettingsNavIcon: ImageVector = ImageVector.Builder(
-    name = "Settings",
-    defaultWidth = 24.dp,
-    defaultHeight = 24.dp,
-    viewportWidth = 24f,
-    viewportHeight = 24f,
+    name = "Settings", defaultWidth = 24.dp, defaultHeight = 24.dp,
+    viewportWidth = 24f, viewportHeight = 24f,
 ).apply {
     path(fill = SolidColor(Color.Black)) {
-        moveTo(10f, 2f)
-        lineTo(14f, 2f)
-        lineTo(14.7f, 5f)
-        lineTo(17f, 6f)
-        lineTo(20f, 4.5f)
-        lineTo(22f, 8f)
-        lineTo(19.5f, 10.5f)
-        lineTo(19.5f, 13.5f)
-        lineTo(22f, 16f)
-        lineTo(20f, 19.5f)
-        lineTo(17f, 18f)
-        lineTo(14.7f, 19f)
-        lineTo(14f, 22f)
-        lineTo(10f, 22f)
-        lineTo(9.3f, 19f)
-        lineTo(7f, 18f)
-        lineTo(4f, 19.5f)
-        lineTo(2f, 16f)
-        lineTo(4.5f, 13.5f)
-        lineTo(4.5f, 10.5f)
-        lineTo(2f, 8f)
-        lineTo(4f, 4.5f)
-        lineTo(7f, 6f)
-        lineTo(9.3f, 5f)
-        close()
+        moveTo(10f, 2f); lineTo(14f, 2f); lineTo(14.7f, 5f)
+        lineTo(17f, 6f); lineTo(20f, 4.5f); lineTo(22f, 8f)
+        lineTo(19.5f, 10.5f); lineTo(19.5f, 13.5f); lineTo(22f, 16f)
+        lineTo(20f, 19.5f); lineTo(17f, 18f); lineTo(14.7f, 19f)
+        lineTo(14f, 22f); lineTo(10f, 22f); lineTo(9.3f, 19f)
+        lineTo(7f, 18f); lineTo(4f, 19.5f); lineTo(2f, 16f)
+        lineTo(4.5f, 13.5f); lineTo(4.5f, 10.5f); lineTo(2f, 8f)
+        lineTo(4f, 4.5f); lineTo(7f, 6f); lineTo(9.3f, 5f); close()
     }
     path(fill = SolidColor(Color.Black)) {
-        moveTo(12f, 8f)
-        lineTo(16f, 12f)
-        lineTo(12f, 16f)
-        lineTo(8f, 12f)
-        close()
+        moveTo(12f, 8f); lineTo(16f, 12f); lineTo(12f, 16f)
+        lineTo(8f, 12f); close()
     }
 }.build()
-
-private enum class NativeTab(val label: String) {
-    Home("首页"),
-    Settings("设置"),
-}
 
 @Composable
 fun PiliPlusMiuixApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var darkMode by remember { mutableStateOf(false) }
 
-    MiuixTheme(
-        colors = if (darkMode) darkColorScheme() else lightColorScheme(),
-    ) {
+    MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
         val items = listOf(
-            NavigationItem(NativeTab.Home.label, HomeNavIcon),
-            NavigationItem(NativeTab.Settings.label, SettingsNavIcon),
+            NavigationItem("首页", HomeNavIcon),
+            NavigationItem("设置", SettingsNavIcon),
         )
-
         Scaffold(
             bottomBar = {
                 FloatingNavigationBar {
@@ -130,14 +95,13 @@ fun PiliPlusMiuixApp() {
             },
         ) { paddingValues ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
+                modifier = Modifier.fillMaxSize().padding(paddingValues)
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
-                when (selectedTab) {
-                    0 -> NativeHomeScreen()
-                    else -> NativeSettingsScreen(
+                if (selectedTab == 0) {
+                    NativeHomeScreen()
+                } else {
+                    NativeSettingsScreen(
                         darkMode = darkMode,
                         onDarkModeChanged = { darkMode = it },
                     )
@@ -149,45 +113,89 @@ fun PiliPlusMiuixApp() {
 
 @Composable
 private fun NativeHomeScreen() {
+    val repository = remember { PopularVideoRepository() }
+    val scope = rememberCoroutineScope()
+    var videos by remember { mutableStateOf<List<PopularVideo>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun refresh() {
+        if (loading) return
+        loading = true
+        error = null
+        scope.launch {
+            try {
+                videos = repository.load()
+            } catch (exception: Exception) {
+                error = exception.message ?: "加载失败"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = "PiliPlus",
-            style = MiuixTheme.textStyles.title1,
-        )
-        Text(
-            text = "原生版迁移预览",
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("原生界面基础已建立", style = MiuixTheme.textStyles.title3)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("推荐", style = MiuixTheme.textStyles.title1)
                 Text(
-                    "当前使用 Kotlin、Jetpack Compose 和官方 Miuix 组件。原 Flutter 业务功能将在后续阶段逐项迁移。",
+                    "Bilibili 热门视频 · 原生数据链路",
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
+            Button(onClick = { refresh() }, enabled = !loading) {
+                Text(if (loading) "加载中" else "刷新")
+            }
         }
-        Text("迁移模块", style = MiuixTheme.textStyles.title2)
-        val modules = listOf("推荐与分区", "搜索与筛选", "视频详情与评论", "播放器与弹幕", "账号与登录", "收藏、历史与稍后再看")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(modules) { module ->
+
+        when {
+            loading && videos.isEmpty() -> Text("正在加载推荐内容…")
+            error != null && videos.isEmpty() -> {
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(module, style = MiuixTheme.textStyles.body1)
+                        Text("加载失败", style = MiuixTheme.textStyles.title3)
+                        Text(error.orEmpty(), style = MiuixTheme.textStyles.body2)
+                        Button(onClick = { refresh() }) { Text("重试") }
                     }
                 }
             }
+            videos.isEmpty() -> Text("暂无内容")
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(videos, key = { it.aid }) { video ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(video.title, style = MiuixTheme.textStyles.body1)
+                            Text(
+                                listOf(video.owner, video.playCountText, video.durationText)
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (error != null && videos.isNotEmpty()) {
+            Text("刷新失败：${error.orEmpty()}", style = MiuixTheme.textStyles.body2)
         }
     }
 }
@@ -228,7 +236,7 @@ private fun NativeSettingsScreen(
             ) {
                 Text("关于原生迁移", style = MiuixTheme.textStyles.title3)
                 Text(
-                    "本分支用于逐步替换 Flutter。旧版保留在 main 分支，迁移完成并验证功能后再考虑切换。",
+                    "当前版本已接入原生 HTTP 层和热门视频只读接口。账号、Cookie 与登录流程将在下一阶段迁移。",
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
