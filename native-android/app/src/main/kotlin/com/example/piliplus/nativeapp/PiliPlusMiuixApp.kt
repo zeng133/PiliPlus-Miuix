@@ -20,6 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
@@ -27,15 +31,11 @@ import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Home
-import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 
-private enum class NativeTab(val label: String) {
+private val HomeNavIcon: ImageVector = ImageVector.Builder(\n    name = "Home", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,\n).apply {\n    addPath(\n        pathData = PathBuilder().apply {\n            moveTo(3f, 10f); lineTo(12f, 3f); lineTo(21f, 10f); lineTo(19f, 10f); lineTo(19f, 21f); lineTo(5f, 21f); lineTo(5f, 10f); close()\n            moveTo(9f, 13f); lineTo(15f, 13f); lineTo(15f, 19f); lineTo(9f, 19f); close()\n        }.getNodes(),\n        fill = SolidColor(Color.Black),\n    )\n}.build()\n\nprivate val SettingsNavIcon: ImageVector = ImageVector.Builder(\n    name = "Settings", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,\n).apply {\n    addPath(\n        pathData = PathBuilder().apply {\n            moveTo(10f, 2f); lineTo(14f, 2f); lineTo(14.7f, 5f); lineTo(17f, 6f); lineTo(20f, 4.5f); lineTo(22f, 8f); lineTo(19.5f, 10.5f); lineTo(19.5f, 13.5f); lineTo(22f, 16f); lineTo(20f, 19.5f); lineTo(17f, 18f); lineTo(14.7f, 19f); lineTo(14f, 22f); lineTo(10f, 22f); lineTo(9.3f, 19f); lineTo(7f, 18f); lineTo(4f, 19.5f); lineTo(2f, 16f); lineTo(4.5f, 13.5f); lineTo(4.5f, 10.5f); lineTo(2f, 8f); lineTo(4f, 4.5f); lineTo(7f, 6f); lineTo(9.3f, 5f); close()\n            moveTo(12f, 8f); lineTo(16f, 12f); lineTo(12f, 16f); lineTo(8f, 12f); close()\n        }.getNodes(),\n        fill = SolidColor(Color.Black),\n    )\n}.build()\n\nprivate enum class NativeTab(val label: String) {
     Home("首页"),
     Settings("设置"),
 }
@@ -49,8 +49,8 @@ fun PiliPlusMiuixApp() {
         colors = if (darkMode) darkColorScheme() else lightColorScheme(),
     ) {
         val items = listOf(
-            NavigationItem(NativeTab.Home.label, MiuixIcons.Symbol.Home.toImageVector()),
-            NavigationItem(NativeTab.Settings.label, MiuixIcons.Symbol.Settings.toImageVector()),
+            NavigationItem(NativeTab.Home.label, HomeNavIcon),
+            NavigationItem(NativeTab.Settings.label, SettingsNavIcon),
         )
 
         Scaffold(
