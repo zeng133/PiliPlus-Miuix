@@ -15,6 +15,12 @@ data class BiliUser(
     val following: Long,
     val followers: Long,
     val dynamicCount: Long,
+    val coin: Double,
+    val currentExp: Long,
+    val nextExp: Long,
+    val vipDueDate: Long,
+    val vipType: Int,
+    val officialDesc: String,
 )
 
 class AccountRepository {
@@ -32,7 +38,7 @@ class AccountRepository {
 
         val mid = data.optLong("mid")
         val statRoot = JSONObject(
-            BiliApiClient.get("https://api.bilibili.com/x/space/navnum?mid=$mid")
+            BiliApiClient.get("https://api.bilibili.com/x/web-interface/nav/stat")
         )
         val statData = statRoot.optJSONObject("data")
         if (statRoot.optInt("code", -1) != 0 || statData == null) {
@@ -49,8 +55,14 @@ class AccountRepository {
             vip = data.optInt("vipStatus") == 1,
             following = statData.optLong("following"),
             followers = statData.optLong("follower"),
-            dynamicCount = statData.optLong("动态") .takeIf { it > 0 }
-                ?: statData.optLong("dynamic"),
+            dynamicCount = statData.optLong("dynamic_count"),
+            coin = data.optDouble("money", 0.0),
+            currentExp = data.optJSONObject("level_info")?.optLong("current_exp") ?: 0L,
+            nextExp = data.optJSONObject("level_info")?.optLong("next_exp")
+                ?: data.optJSONObject("level_info")?.optLong("current_exp") ?: 0L,
+            vipDueDate = data.optLong("vipDueDate"),
+            vipType = data.optInt("vipType"),
+            officialDesc = data.optJSONObject("officialVerify")?.optString("desc").orEmpty(),
         )
     }
 
