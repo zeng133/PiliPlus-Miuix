@@ -6,6 +6,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+data class BiliRelationUser(
+    val mid: Long,
+    val name: String,
+    val face: String,
+    val sign: String,
+)
+
 data class BiliUser(
     val mid: Long,
     val name: String,
@@ -65,6 +72,24 @@ class AccountRepository {
             officialDesc = data.optJSONObject("officialVerify")?.optString("desc").orEmpty(),
         )
     }
+
+    suspend fun loadRelations(mid: Long, fans: Boolean): List<BiliRelationUser> =
+        withContext(Dispatchers.IO) {
+            val endpoint = if (fans) "followers" else "followings"
+            val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=1&ps=50&order=desc"
+            val root = JSONObject(BiliApiClient.get(url))
+            if (root.optInt("code", -1) != 0) {
+                throw IllegalStateException(root.optString("message").ifBlank { "列表加载失败" })
+            }
+            val data = root.optJSONObject("data") ?: JSONObject()
+            val list = data.optJSONArray("list") ?: org.json.JSONArray()
+            buildList {
+                for (index in 0 until list.length()) {
+                    val item = list.optJSONObject(index) ?: continue
+                    add(BiliRelationUser(item.optLong("mid"), item.optString("uname", "未知用户"), item.optString("face"), item.optString("sign")))
+                }
+            }
+        }
 
     fun hasLoginCookies(): Boolean = BiliAccountManager.isLoggedIn()
     fun importCookie(cookie: String) = BiliAccountManager.importCookie(cookie)
