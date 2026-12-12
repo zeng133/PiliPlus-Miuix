@@ -33,8 +33,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Clear
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -56,9 +63,12 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         try { hot = repository.loadTrending() } catch (e: Exception) { error = e.message }
     }
-    LaunchedEffect(keyword) {
-        if (keyword.isBlank() || results != null) { suggestions = emptyList(); return@LaunchedEffect }
-        delay(250)
+    LaunchedEffect(keyword, results, userResults) {
+        if (keyword.isBlank() || results != null || userResults != null) {
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(200)
         try { suggestions = repository.suggest(keyword) } catch (_: Exception) { suggestions = emptyList() }
     }
 
@@ -78,36 +88,103 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
             try {
                 if (searchMode == "user") userResults = repository.searchUsers(q)
                 else results = repository.searchVideos(q)
-            } catch (e: Exception) { error = e.message ?: "搜索失败" }
-            finally { loading = false }
+            } catch (e: Exception) {
+                error = e.message ?: "搜索失败"
+            } finally {
+                loading = false
+            }
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onBack) { Text("返回") }
-            Text("搜索", style = MiuixTheme.textStyles.title1)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Original PiliPlus search app bar: back arrow, expanding search field, clear and submit actions.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                    contentDescription = "返回",
+                    tint = MiuixTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             TextField(
-                value = keyword, onValueChange = { keyword = it; results = null },
-                modifier = Modifier.weight(1f), label = "搜索视频", useLabelAsPlaceholder = true, singleLine = true,
+                value = keyword,
+                onValueChange = {
+                    keyword = it
+                    results = null
+                    userResults = null
+                    error = null
+                },
+                modifier = Modifier.weight(1f),
+                label = "搜索",
+                useLabelAsPlaceholder = true,
+                singleLine = true,
             )
-            Button(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) { Text("搜索") }
+            IconButton(
+                onClick = {
+                    if (keyword.isNotEmpty()) {
+                        keyword = ""
+                        results = null
+                        userResults = null
+                        suggestions = emptyList()
+                        error = null
+                    } else onBack()
+                },
+            ) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
+                    contentDescription = "清空",
+                    tint = MiuixTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            IconButton(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                    contentDescription = "搜索",
+                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { searchMode = "video"; results = null; userResults = null }) { Text(if (searchMode == "video") "✓ 视频" else "视频") }
-            Button(onClick = { searchMode = "user"; results = null; userResults = null }) { Text(if (searchMode == "user") "✓ 用户" else "用户") }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = { searchMode = "video"; results = null; userResults = null },
+            ) { Text(if (searchMode == "video") "视频 ✓" else "视频") }
+            Button(
+                onClick = { searchMode = "user"; results = null; userResults = null },
+            ) { Text(if (searchMode == "user") "用户 ✓" else "用户") }
         }
+
         when {
-            loading -> Text("正在搜索…")
-            error != null -> Text("加载失败：${error.orEmpty()}")
+            loading -> Text("正在搜索…", modifier = Modifier.padding(horizontal = 16.dp))
+            error != null -> Text("加载失败：${error.orEmpty()}", modifier = Modifier.padding(horizontal = 16.dp), color = MiuixTheme.colorScheme.error)
         }
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             if (userResults != null) {
                 items(userResults!!, key = { it.mid }) { item ->
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             AsyncImage(model = item.face, contentDescription = null, modifier = Modifier.size(54.dp))
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(item.name, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
@@ -132,21 +209,57 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
                 }
             } else if (suggestions.isNotEmpty()) {
                 items(suggestions, key = { it.term }) { item ->
-                    Text(item.display, modifier = Modifier.fillMaxWidth().clickable { submit(item.term) }.padding(10.dp))
+                    Text(
+                        item.display,
+                        modifier = Modifier.fillMaxWidth().clickable { submit(item.term) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
                 }
             } else {
                 if (hot.isNotEmpty()) {
-                    item { Text("大家都在搜", style = MiuixTheme.textStyles.title3) }
-                    items(hot, key = { it.keyword }) { item ->
-                        Text(item.showName, modifier = Modifier.fillMaxWidth().clickable { submit(item.keyword) }.padding(10.dp))
+                    item {
+                        Text(
+                            "大家都在搜",
+                            modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
+                            style = MiuixTheme.textStyles.title3,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    items(hot.chunked(2), key = { it.joinToString("|") { word -> word.keyword } }) { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            pair.forEach { word ->
+                                Text(
+                                    word.showName,
+                                    modifier = Modifier.weight(1f).clickable { submit(word.keyword) }.padding(horizontal = 6.dp, vertical = 8.dp),
+                                    maxLines = 1,
+                                )
+                            }
+                            if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
                 if (history.isNotEmpty()) {
-                    item { Text("搜索历史", style = MiuixTheme.textStyles.title3) }
-                    items(history, key = { it }) { item ->
-                        Text(item, modifier = Modifier.fillMaxWidth().clickable { submit(item) }.padding(10.dp))
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 18.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("搜索历史", style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.Bold)
+                            Button(onClick = {
+                                history = emptyList()
+                                prefs.edit().remove("history").apply()
+                            }) { Text("清空") }
+                        }
                     }
-                    item { Button(onClick = { history = emptyList(); prefs.edit().remove("history").apply() }) { Text("清空搜索历史") } }
+                    items(history, key = { it }) { item ->
+                        Text(
+                            item,
+                            modifier = Modifier.fillMaxWidth().clickable { submit(item) }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }
