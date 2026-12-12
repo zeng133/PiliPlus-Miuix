@@ -297,12 +297,34 @@ private fun NativeAccountSection() {
         ) {
             Text("Bilibili 账号", style = MiuixTheme.textStyles.title3)
             if (user != null) {
-                Text(user!!.name, style = MiuixTheme.textStyles.body1)
+                Text(user!!.name, style = MiuixTheme.textStyles.title2)
                 Text(
                     "UID：${user!!.mid} · 等级：${user!!.level}${if (user!!.vip) " · 大会员" else ""}",
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(user!!.following.toString(), style = MiuixTheme.textStyles.title3)
+                        Text("关注", style = MiuixTheme.textStyles.body2)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(user!!.followers.toString(), style = MiuixTheme.textStyles.title3)
+                        Text("粉丝", style = MiuixTheme.textStyles.body2)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(user!!.dynamicCount.toString(), style = MiuixTheme.textStyles.title3)
+                        Text("动态", style = MiuixTheme.textStyles.body2)
+                    }
+                }
+                Button(
+                    onClick = { scope.launch { verify() } },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                ) { Text(if (busy) "刷新中…" else "刷新账号信息") }
                 Button(
                     onClick = {
                         repository.logout()
