@@ -6,7 +6,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Shared HTTP client for Bilibili APIs.
- * Keep this layer independent from Compose so features can reuse it.
+ * OkHttp transparently negotiates and decompresses gzip when Accept-Encoding
+ * is not set manually. Do not add an explicit Accept-Encoding header here.
  */
 object BiliApiClient {
     private val client: OkHttpClient by lazy {
@@ -23,7 +24,6 @@ object BiliApiClient {
             .url(url)
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json, text/plain, */*")
-            .header("Accept-Encoding", "gzip")
             .header("Referer", referer)
             .get()
             .build()
