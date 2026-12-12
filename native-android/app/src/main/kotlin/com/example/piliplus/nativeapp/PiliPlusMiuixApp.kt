@@ -331,7 +331,7 @@ private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
     val repository = remember { AccountRepository() }
     val scope = rememberCoroutineScope()
     var cookieInput by remember { mutableStateOf("") }
-    var showQrLogin by remember { mutableStateOf(false) }
+    var loginMethod by remember { mutableStateOf("password") }
     var user by remember { mutableStateOf<BiliUser?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -434,57 +434,58 @@ private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
                     enabled = !busy,
                 ) { Text("退出登录") }
             } else {
-                Text(
-                    "支持官方扫码登录和 Cookie 导入。密码、短信登录正在迁移。",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Button(
-                    onClick = { showQrLogin = !showQrLogin },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy,
-                ) { Text(if (showQrLogin) "收起扫码登录" else "使用哔哩哔哩官方 App 扫码登录") }
-                if (showQrLogin) {
-                    NativeQrLoginScreen(
-                        onBack = { showQrLogin = false },
-                        onLoginSuccess = {
-                            showQrLogin = false
-                            scope.launch { verify() }
-                        },
-                    )
-                }
-                NativeCredentialLoginScreen(
-                    onLoginSuccess = { scope.launch { verify() } },
-                )
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicTextField(
-                        value = cookieInput,
-                        onValueChange = { cookieInput = it },
-                        modifier = Modifier.fillMaxWidth().height(112.dp)
-                            .verticalScroll(rememberScrollState()).padding(12.dp),
-                        textStyle = MiuixTheme.textStyles.body2,
-                        minLines = 3,
-                        maxLines = Int.MAX_VALUE,
-                    )
-                }
-                Button(
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            message = null
-                            try {
-                                repository.importCookie(cookieInput)
-                                verify()
-                                cookieInput = ""
-                            } catch (exception: Exception) {
-                                message = exception.message ?: "Cookie 导入失败"
-                                busy = false
-                            }
+                Text("选择登录方式", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("password" to "密码", "sms" to "短信", "qr" to "扫码", "cookie" to "Cookie").forEach { (key, label) ->
+                        Button(onClick = { loginMethod = key }, modifier = Modifier.weight(1f)) {
+                            Text(if (loginMethod == key) "✓ $label" else label)
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && cookieInput.isNotBlank(),
-                ) { Text(if (busy) "验证中…" else "导入并验证 Cookie") }
+                    }
+                }
+                when (loginMethod) {
+                    "qr" -> NativeQrLoginScreen(
+                        onBack = { loginMethod = "password" },
+                        onLoginSuccess = { scope.launch { verify() } },
+                    )
+                    "password", "sms" -> NativeCredentialLoginScreen(
+                        mode = loginMethod,
+                        onLoginSuccess = { scope.launch { verify() } },
+                    )
+                    "cookie" -> {
+                        Text("使用 Cookie 登录", style = MiuixTheme.textStyles.title3)
+                        Text("使用 App 端 API 实现的功能可能不可用。", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        BasicTextField(
+                            value = cookieInput,
+                            onValueChange = { cookieInput = it },
+                            modifier = Modifier.fillMaxWidth().height(112.dp)
+                                .verticalScroll(rememberScrollState()).padding(12.dp)
+                                .drawBehind {
+                                    drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
+                                },
+                            textStyle = MiuixTheme.textStyles.body2,
+                            minLines = 3,
+                            maxLines = Int.MAX_VALUE,
+                        )
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    message = null
+                                    try {
+                                        repository.importCookie(cookieInput)
+                                        verify()
+                                        cookieInput = ""
+                                    } catch (exception: Exception) {
+                                        message = exception.message ?: "Cookie 导入失败"
+                                        busy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy && cookieInput.isNotBlank(),
+                        ) { Text(if (busy) "验证中…" else "登录") }
+                    }
+                }
             }
             if (message != null) {
                 Text(
