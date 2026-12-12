@@ -121,7 +121,10 @@ fun PiliPlusMiuixApp() {
         ) { paddingValues ->
             Box(
                 modifier = Modifier.fillMaxSize().padding(paddingValues)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .then(
+                        if (selectedVideo == null) Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
+                        else Modifier,
+                    ),
             ) {
                 val video = selectedVideo
                 if (video != null) {
