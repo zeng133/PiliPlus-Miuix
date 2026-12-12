@@ -1,6 +1,7 @@
 package com.example.piliplus.nativeapp
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Column
@@ -340,11 +341,17 @@ private fun NativeAccountSection() {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier.clickable { onOpenRelation(user!!.mid, false) }.padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(user!!.following.toString(), style = MiuixTheme.textStyles.title3)
                         Text("关注", style = MiuixTheme.textStyles.body2)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier.clickable { onOpenRelation(user!!.mid, true) }.padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(user!!.followers.toString(), style = MiuixTheme.textStyles.title3)
                         Text("粉丝", style = MiuixTheme.textStyles.body2)
                     }
