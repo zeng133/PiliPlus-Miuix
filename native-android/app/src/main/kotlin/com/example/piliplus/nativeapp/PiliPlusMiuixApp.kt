@@ -260,17 +260,74 @@ private fun NativeSettingsScreen(
 
 @Composable
 private fun NativeMineScreen() {
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text("我的", style = MiuixTheme.textStyles.title1)
-        NativeAccountSection()
+    var relationPage by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
+    if (relationPage != null) {
+        NativeRelationScreen(
+            mid = relationPage!!.first,
+            fans = relationPage!!.second,
+            onBack = { relationPage = null },
+        )
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("我的", style = MiuixTheme.textStyles.title1)
+            NativeAccountSection(onOpenRelation = { mid, fans -> relationPage = mid to fans })
+        }
     }
 }
 
 @Composable
-private fun NativeAccountSection() {
+private fun NativeRelationScreen(mid: Long, fans: Boolean, onBack: () -> Unit) {
+    val repository = remember { AccountRepository() }
+    var users by remember { mutableStateOf<List<com.example.piliplus.nativeapp.data.repository.BiliRelationUser>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(mid, fans) {
+        loading = true
+        error = null
+        try {
+            users = repository.loadRelations(mid, fans)
+        } catch (e: Exception) {
+            error = e.message ?: "加载失败"
+        } finally {
+            loading = false
+        }
+    }
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onBack) { Text("返回") }
+            Text(if (fans) "粉丝" else "关注", style = MiuixTheme.textStyles.title1)
+        }
+        when {
+            loading -> Text("正在加载…")
+            error != null -> Text("加载失败：${error.orEmpty()}")
+            users.isEmpty() -> Text("暂无数据")
+            else -> LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(users, key = { it.mid }) { item ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AsyncImage(model = item.face, contentDescription = null, modifier = Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(item.name, style = MiuixTheme.textStyles.body1)
+                                if (item.sign.isNotBlank()) Text(item.sign, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                Text("UID：${item.mid}", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
     val repository = remember { AccountRepository() }
     val scope = rememberCoroutineScope()
     var cookieInput by remember { mutableStateOf("") }
