@@ -5,6 +5,7 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Persistent Bilibili cookie jar. Cookie values are encrypted at rest by Keystore.
@@ -42,14 +43,27 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
         cookies.values.filter { it.matches(url) }
     }
 
-    fun importCookieHeader(header: String) {
-        val parsed = header.split(';')
+    /**
+     * Accepts PiliPlus cookie JSON (name -> value), a LoginAccount JSON
+     * containing a "cookies" object, or the traditional HTTP Cookie header.
+     */
+    fun importCookieHeader(input: String) {
+        val trimmed = input.trim()
+        val jsonCookies = parsePiliPlusCookieJson(trimmed)
+        val values = jsonCookies ?: trimmed
+            .removePrefix("Cookie:")
+            .split(';')
             .mapNotNull { part ->
                 val separator = part.indexOf('=')
                 if (separator <= 0) return@mapNotNull null
                 val name = part.substring(0, separator).trim()
                 val value = part.substring(separator + 1).trim()
-                if (name.isBlank() || value.isBlank()) return@mapNotNull null
+                if (name.isBlank() || value.isBlank()) null else name to value
+            }.toMap()
+
+        val parsed = values.mapNotNull { (name, value) ->
+            if (name.isBlank() || value.isBlank()) return@mapNotNull null
+            runCatching {
                 Cookie.Builder()
                     .name(name)
                     .value(value)
@@ -57,11 +71,43 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
                     .path("/")
                     .apply { if (name == "SESSDATA" || name == "bili_jct") secure() }
                     .build()
-            }
+            }.getOrNull()
+        }
+        require(parsed.any { it.name == "SESSDATA" } &&
+            parsed.any { it.name == "DedeUserID" }) {
+            "未找到有效的 SESSDATA 和 DedeUserID，请检查 PiliPlus Cookie 数据"
+        }
         synchronized(lock) {
             parsed.forEach { cookies[key(it)] = it }
             persist()
         }
+    }
+
+    private fun parsePiliPlusCookieJson(input: String): Map<String, String>? {
+        if (!input.startsWith("{")) return null
+        return runCatching {
+            val root = JSONObject(input)
+            val cookieObject = when {
+                root.optJSONObject("cookies") != null -> root.getJSONObject("cookies")
+                root.keys().asSequence().any { key ->
+                    root.optJSONObject(key)?.optJSONObject("cookies") != null
+                } -> {
+                    val accountKey = root.keys().asSequence().first { key ->
+                        root.optJSONObject(key)?.optJSONObject("cookies") != null
+                    }
+                    root.getJSONObject(accountKey).getJSONObject("cookies")
+                }
+                else -> root
+            }
+            buildMap {
+                val keys = cookieObject.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = cookieObject.opt(key)
+                    if (value is String && value.isNotBlank()) put(key, value)
+                }
+            }.takeIf { it.isNotEmpty() }
+        }.getOrNull()
     }
 
     fun hasLoginCookies(): Boolean = synchronized(lock) {
