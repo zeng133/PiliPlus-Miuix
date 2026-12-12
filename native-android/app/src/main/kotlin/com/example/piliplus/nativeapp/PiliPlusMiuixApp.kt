@@ -335,12 +335,7 @@ private fun NativeAccountSection() {
                     Text("硬币 ${user!!.coin}")
                     Text("经验 ${user!!.currentExp}/${user!!.nextExp}")
                 }
-                if (user!!.nextExp > user!!.currentExp && user!!.nextExp > 0L) {
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { (user!!.currentExp.toFloat() / user!!.nextExp).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
