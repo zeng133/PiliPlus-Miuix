@@ -327,7 +327,7 @@ private fun NativeRelationScreen(mid: Long, fans: Boolean, onBack: () -> Unit) {
     }
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onBack) { Text("返回") }
+            BackNavigationIcon(onClick = onBack)
             Text(if (fans) "粉丝" else "关注", style = MiuixTheme.textStyles.title1)
         }
         when {
