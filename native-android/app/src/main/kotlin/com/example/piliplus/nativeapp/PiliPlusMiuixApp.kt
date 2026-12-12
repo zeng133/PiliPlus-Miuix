@@ -1,7 +1,14 @@
 package com.example.piliplus.nativeapp
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.TextStyle
@@ -55,10 +62,6 @@ import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
-import top.yukonga.miuix.kmp.nav.core.NavKey
-import top.yukonga.miuix.kmp.nav.core.NavDisplay
-import top.yukonga.miuix.kmp.nav.core.navBackStackOf
-import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 
 private val HomeNavIcon: ImageVector = ImageVector.Builder(
     name = "Home", defaultWidth = 24.dp, defaultHeight = 24.dp,
@@ -91,18 +94,19 @@ private val SettingsNavIcon: ImageVector = ImageVector.Builder(
     }
 }.build()
 
-private sealed interface AppRoute : NavKey
-private data object HomeRoute : AppRoute
-private data class VideoRoute(val aid: Long, val bvid: String) : AppRoute
+private data class SelectedVideo(val aid: Long, val bvid: String)
 
 @Composable
 fun PiliPlusMiuixApp() {
     val context = LocalContext.current
     val appearancePrefs = remember { context.getSharedPreferences("native_appearance", Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    val backStack = remember { navBackStackOf(HomeRoute) }
-    val isVideoPage = backStack.lastOrNull() is VideoRoute
+    var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
+
+    BackHandler(enabled = selectedVideo != null) {
+        selectedVideo = null
+    }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
         val items = listOf(
@@ -112,7 +116,7 @@ fun PiliPlusMiuixApp() {
         )
         Scaffold(
             bottomBar = {
-                if (!isVideoPage) {
+                if (selectedVideo == null) {
                     FloatingNavigationBar {
                         items.forEachIndexed { index, item ->
                             FloatingNavigationBarItem(
@@ -126,17 +130,31 @@ fun PiliPlusMiuixApp() {
                 }
             },
         ) { paddingValues ->
-            NavDisplay(
-                backStack = backStack,
+            AnimatedContent(
+                targetState = selectedVideo,
                 modifier = Modifier.fillMaxSize().padding(paddingValues),
-                onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-                transition = NavTransitions.MiuixDefault,
-            ) {
-                entry<HomeRoute> {
+                transitionSpec = {
+                    if (targetState != null) {
+                        (slideInHorizontally(initialOffsetX = { it / 3 }) + fadeIn()) togetherWith
+                            (slideOutHorizontally(targetOffsetX = { -it / 8 }) + fadeOut())
+                    } else {
+                        (slideInHorizontally(initialOffsetX = { -it / 8 }) + fadeIn()) togetherWith
+                            (slideOutHorizontally(targetOffsetX = { it / 3 }) + fadeOut())
+                    }
+                },
+                label = "MiuixPageTransition",
+            ) { video ->
+                if (video != null) {
+                    NativeVideoDetailScreen(
+                        aid = video.aid,
+                        bvid = video.bvid,
+                        onBack = { selectedVideo = null },
+                    )
+                } else {
                     Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
                         when (selectedTab) {
                             0 -> NativeHomeScreen(onOpenVideo = { aid, bvid ->
-                                backStack.add(VideoRoute(aid, bvid))
+                                selectedVideo = SelectedVideo(aid, bvid)
                             })
                             1 -> NativeSettingsScreen(
                                 darkMode = darkMode,
@@ -148,13 +166,6 @@ fun PiliPlusMiuixApp() {
                             2 -> NativeMineScreen(active = true)
                         }
                     }
-                }
-                entry<VideoRoute> { route ->
-                    NativeVideoDetailScreen(
-                        aid = route.aid,
-                        bvid = route.bvid,
-                        onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-                    )
                 }
             }
         }
