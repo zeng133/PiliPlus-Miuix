@@ -25,43 +25,39 @@ enum class BiliQrStatus { WAITING, SCANNED, EXPIRED, SUCCESS }
 
 class BiliLoginRepository {
     suspend fun createQrCode(): BiliQrCode = withContext(Dispatchers.IO) {
-        val params = signedParams(mapOf(
-            "local_id" to "0",
-            "mobi_app" to "android_hd",
-            "platform" to "android",
+        // Use Bilibili's official web QR login flow. It returns a qrcode_key
+        // and a URL that the regular Bilibili mobile app can scan.
+        val root = JSONObject(BiliApiClient.get(
+            "https://passport.bilibili.com/x/passport-login/web/qrcode/generate",
+            "https://passport.bilibili.com/"
         ))
-        val root = JSONObject(requestSigned("https://passport.bilibili.com/x/passport-tv-login/qrcode/auth_code", params))
         if (root.optInt("code", -1) != 0) {
             throw IllegalStateException(root.optString("message").ifBlank { "二维码申请失败" })
         }
         val data = root.optJSONObject("data") ?: throw IllegalStateException("二维码响应缺少数据")
         BiliQrCode(
-            authCode = data.optString("auth_code").takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("服务器未返回二维码授权码"),
+            authCode = data.optString("qrcode_key").takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("服务器未返回 qrcode_key"),
             url = data.optString("url").takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("服务器未返回二维码地址"),
         )
     }
 
     suspend fun pollQrCode(authCode: String): BiliQrStatus = withContext(Dispatchers.IO) {
-        val params = signedParams(mapOf("auth_code" to authCode, "local_id" to "0"))
-        val root = JSONObject(requestSigned("https://passport.bilibili.com/x/passport-tv-login/qrcode/poll", params))
+        val url = "https://passport.bilibili.com/x/passport-login/web/qrcode/poll"
+            .toHttpUrl().newBuilder().addQueryParameter("qrcode_key", authCode).build()
+        val root = JSONObject(BiliApiClient.get(url.toString(), "https://passport.bilibili.com/"))
         when (root.optInt("code", -1)) {
             0 -> {
                 val data = root.optJSONObject("data") ?: throw IllegalStateException("登录成功但凭证数据为空")
-                val cookieInfo = data.optJSONObject("cookie_info")
-                    ?: throw IllegalStateException("登录响应缺少 Cookie 信息")
-                val cookies = cookieInfo.optJSONArray("cookies")
-                    ?: throw IllegalStateException("登录响应没有 Cookie 列表")
-                val header = buildList {
-                    for (i in 0 until cookies.length()) {
-                        val item = cookies.optJSONObject(i) ?: continue
-                        val name = item.optString("name")
-                        val value = item.optString("value")
-                        if (name.isNotBlank() && value.isNotBlank()) add("$name=$value")
-                    }
+                val redirect = data.optString("url").takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("登录成功但服务器未返回 Cookie 地址")
+                val cookieUrl = redirect.toHttpUrl()
+                val cookieNames = listOf("SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5", "sid")
+                val header = cookieNames.mapNotNull { name ->
+                    cookieUrl.queryParameter(name)?.takeIf { it.isNotBlank() }?.let { "$name=$it" }
                 }.joinToString("; ")
-                if (header.isBlank()) throw IllegalStateException("登录响应 Cookie 为空")
+                if (header.isBlank()) throw IllegalStateException("登录成功但未提取到有效 Cookie")
                 BiliAccountManager.importCookie(header)
                 BiliQrStatus.SUCCESS
             }
@@ -73,7 +69,6 @@ class BiliLoginRepository {
             })
         }
     }
-
 
     suspend fun fetchWebKey(): BiliWebKey = withContext(Dispatchers.IO) {
         val root = JSONObject(BiliApiClient.get("https://passport.bilibili.com/x/passport-login/web/key"))
