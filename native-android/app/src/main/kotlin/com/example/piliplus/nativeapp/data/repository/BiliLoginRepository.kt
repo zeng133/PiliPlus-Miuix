@@ -14,7 +14,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
-import java.util.Base64
+import android.util.Base64
 import java.util.UUID
 import javax.crypto.Cipher
 
@@ -173,11 +173,11 @@ class BiliLoginRepository {
         val encoded = pem.replace("-----BEGIN PUBLIC KEY-----", "")
             .replace("-----END PUBLIC KEY-----", "").replace("\\s".toRegex(), "")
         val publicKey = KeyFactory.getInstance("RSA").generatePublic(
-            X509EncodedKeySpec(Base64.getDecoder().decode(encoded))
+            X509EncodedKeySpec(Base64.decode(encoded, Base64.DEFAULT))
         )
         val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
         cipher.init(Cipher.ENCRYPT_MODE, publicKey)
-        return Base64.getEncoder().encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)))
+        return Base64.encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
     }
 
     private fun randomString(length: Int): String {
