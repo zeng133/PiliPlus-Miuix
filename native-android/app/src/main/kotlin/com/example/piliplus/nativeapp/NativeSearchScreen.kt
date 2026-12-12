@@ -37,11 +37,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Clear
-import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import androidx.compose.ui.res.painterResource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -108,7 +104,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                    painter = painterResource(com.example.piliplus.nativeapp.R.drawable.ic_miuix_back),
                     contentDescription = "返回",
                     tint = MiuixTheme.colorScheme.onBackground,
                     modifier = Modifier.size(24.dp),
@@ -139,7 +135,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
                 },
             ) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
+                    painter = painterResource(com.example.piliplus.nativeapp.R.drawable.ic_miuix_clear),
                     contentDescription = "清空",
                     tint = MiuixTheme.colorScheme.onBackground,
                     modifier = Modifier.size(22.dp),
@@ -147,7 +143,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
             }
             IconButton(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                    painter = painterResource(com.example.piliplus.nativeapp.R.drawable.ic_miuix_search),
                     contentDescription = "搜索",
                     tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp),
