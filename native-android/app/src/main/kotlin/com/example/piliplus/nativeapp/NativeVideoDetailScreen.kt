@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -119,6 +120,9 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 totalDuration = exoPlayer.duration.coerceAtLeast(0L)
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                playError = "播放器错误（${error.errorCodeName}）：${error.message ?: "未知错误"}"
             }
         }
         exoPlayer.addListener(listener)
