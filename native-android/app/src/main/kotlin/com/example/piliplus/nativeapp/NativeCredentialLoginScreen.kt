@@ -66,7 +66,9 @@ internal fun NativeCredentialLoginScreen(mode: String, onLoginSuccess: () -> Uni
                 BasicTextField(
                     value = password,
                     onValueChange = { password = it },
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
+                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
+                    },
                     textStyle = MiuixTheme.textStyles.body1,
                     decorationBox = { inner -> if (password.isEmpty()) Text("密码"); inner() },
                 )
@@ -93,21 +95,27 @@ internal fun NativeCredentialLoginScreen(mode: String, onLoginSuccess: () -> Uni
                 BasicTextField(
                     value = countryCode,
                     onValueChange = { countryCode = it.filter(Char::isDigit) },
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
+                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
+                    },
                     textStyle = MiuixTheme.textStyles.body1,
                     decorationBox = { inner -> if (countryCode.isEmpty()) Text("国际区号，例如 86 / 81"); inner() },
                 )
                 BasicTextField(
                     value = phone,
                     onValueChange = { phone = it.filter(Char::isDigit) },
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
+                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
+                    },
                     textStyle = MiuixTheme.textStyles.body1,
                     decorationBox = { inner -> if (phone.isEmpty()) Text("手机号"); inner() },
                 )
                 BasicTextField(
                     value = smsCode,
                     onValueChange = { smsCode = it.filter(Char::isDigit) },
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
+                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
+                    },
                     textStyle = MiuixTheme.textStyles.body1,
                     decorationBox = { inner -> if (smsCode.isEmpty()) Text("短信验证码"); inner() },
                 )
