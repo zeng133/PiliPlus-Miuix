@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -460,8 +461,14 @@ private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                             label = "粘贴 Cookie 或账号 JSON",
                             useLabelAsPlaceholder = true,
-                            minLines = 3,
-                            maxLines = 5,
+                            cornerRadius = 16.dp,
+                            colors = TextFieldDefaults.textFieldColors(
+                                backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                                labelColor = MiuixTheme.colorScheme.onSecondaryContainer,
+                                borderColor = MiuixTheme.colorScheme.primary,
+                            ),
+                            minLines = 4,
+                            maxLines = 6,
                         )
                         Button(
                             onClick = {
