@@ -96,7 +96,7 @@ internal fun NativeQrLoginScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Button(onClick = onBack) { Text("返回") }
+                BackNavigationIcon(onClick = onBack)
                 Button(onClick = { refreshKey++ }, enabled = !loading) { Text("刷新二维码") }
             }
             Text("扫码登录", style = MiuixTheme.textStyles.title2)
