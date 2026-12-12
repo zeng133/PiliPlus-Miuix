@@ -18,21 +18,30 @@ Widget iconButton({
     backgroundColor = colorScheme.secondaryContainer;
     foregroundColor = colorScheme.onSecondaryContainer;
   }
+
+  final radius = BorderRadius.circular(size / 2);
   return SizedBox(
     width: size,
     height: size,
-    child: MiuixIconButton(
+    child: MiuixPressable(
       onPressed: onPressed,
-      backgroundColor: backgroundColor,
-      cornerRadius: size / 2,
-      minWidth: size,
-      minHeight: size,
-      child: IconTheme(
-        data: IconThemeData(
-          size: iconSize ?? size / 2,
-          color: foregroundColor,
+      feedbackType: MiuixPressFeedbackType.sink,
+      sinkAmount: 0.94,
+      borderRadius: radius,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: radius,
         ),
-        child: icon,
+        child: Center(
+          child: IconTheme(
+            data: IconThemeData(
+              size: iconSize ?? size / 2,
+              color: foregroundColor,
+            ),
+            child: icon,
+          ),
+        ),
       ),
     ),
   );
