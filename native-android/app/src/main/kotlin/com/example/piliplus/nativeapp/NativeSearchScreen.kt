@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -34,6 +36,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -101,7 +104,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             IconButton(onClick = onBack) {
-                Text("‹", modifier = Modifier.size(24.dp), style = MiuixTheme.textStyles.title1, color = MiuixTheme.colorScheme.onBackground)
+                Icon(painter = painterResource(R.drawable.ic_search_back), contentDescription = "返回", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onBackground)
             }
             TextField(
                 value = keyword,
@@ -127,10 +130,10 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
                     } else onBack()
                 },
             ) {
-                Text("×", modifier = Modifier.size(22.dp), style = MiuixTheme.textStyles.title2, color = MiuixTheme.colorScheme.onBackground)
+                Icon(painter = painterResource(R.drawable.ic_search_clear), contentDescription = "清空", modifier = Modifier.size(22.dp), tint = MiuixTheme.colorScheme.onBackground)
             }
             IconButton(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) {
-                Text("⌕", modifier = Modifier.size(24.dp), style = MiuixTheme.textStyles.title1, color = MiuixTheme.colorScheme.primary)
+                Icon(painter = painterResource(R.drawable.ic_search_search), contentDescription = "搜索", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.primary)
             }
         }
 
@@ -189,7 +192,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
             } else if (suggestions.isNotEmpty()) {
                 items(suggestions, key = { it.term }) { item ->
                     Text(
-                        item.display,
+                        androidx.compose.ui.text.AnnotatedString.fromHtml(item.display),
                         modifier = Modifier.fillMaxWidth().clickable { submit(item.term) }.padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
