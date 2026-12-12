@@ -1,0 +1,129 @@
+package com.example.piliplus.nativeapp
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.piliplus.nativeapp.data.repository.SearchHotWord
+import com.example.piliplus.nativeapp.data.repository.SearchRepository
+import com.example.piliplus.nativeapp.data.repository.SearchSuggestion
+import com.example.piliplus.nativeapp.data.repository.SearchVideoItem
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+@Composable
+internal fun NativeSearchScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val repository = remember { SearchRepository() }
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("native_search", Context.MODE_PRIVATE) }
+    var keyword by remember { mutableStateOf("") }
+    var hot by remember { mutableStateOf<List<SearchHotWord>>(emptyList()) }
+    var suggestions by remember { mutableStateOf<List<SearchSuggestion>>(emptyList()) }
+    var results by remember { mutableStateOf<List<SearchVideoItem>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var history by remember { mutableStateOf(prefs.getStringSet("history", emptySet()).orEmpty().toList()) }
+
+    LaunchedEffect(Unit) {
+        try { hot = repository.loadTrending() } catch (e: Exception) { error = e.message }
+    }
+    LaunchedEffect(keyword) {
+        if (keyword.isBlank() || results != null) { suggestions = emptyList(); return@LaunchedEffect }
+        delay(250)
+        try { suggestions = repository.suggest(keyword) } catch (_: Exception) { suggestions = emptyList() }
+    }
+
+    fun submit(value: String = keyword) {
+        val q = value.trim()
+        if (q.isEmpty()) return
+        keyword = q
+        val next = (listOf(q) + history.filterNot { it == q }).take(20)
+        history = next
+        prefs.edit().putStringSet("history", next.toSet()).apply()
+        suggestions = emptyList()
+        loading = true
+        error = null
+        results = null
+        scope.launch {
+            try { results = repository.searchVideos(q) }
+            catch (e: Exception) { error = e.message ?: "搜索失败" }
+            finally { loading = false }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onBack) { Text("返回") }
+            Text("搜索", style = MiuixTheme.textStyles.title1)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(
+                value = keyword, onValueChange = { keyword = it; results = null },
+                modifier = Modifier.weight(1f), label = "搜索视频", useLabelAsPlaceholder = true, singleLine = true,
+            )
+            Button(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) { Text("搜索") }
+        }
+        when {
+            loading -> Text("正在搜索…")
+            error != null -> Text("加载失败：${error.orEmpty()}")
+        }
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (results != null) {
+                items(results!!, key = { if (it.aid != 0L) it.aid else it.bvid.hashCode().toLong() }) { item ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AsyncImage(model = item.cover, contentDescription = null, modifier = Modifier.weight(0.38f))
+                            Column(modifier = Modifier.weight(0.62f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(item.title, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
+                                Text(item.author + " · " + item.play + " · " + item.duration, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                        }
+                    }
+                }
+            } else if (suggestions.isNotEmpty()) {
+                items(suggestions, key = { it.term }) { item ->
+                    Text(item.display, modifier = Modifier.fillMaxWidth().clickable { submit(item.term) }.padding(10.dp))
+                }
+            } else {
+                if (hot.isNotEmpty()) {
+                    item { Text("大家都在搜", style = MiuixTheme.textStyles.title3) }
+                    items(hot, key = { it.keyword }) { item ->
+                        Text(item.showName, modifier = Modifier.fillMaxWidth().clickable { submit(item.keyword) }.padding(10.dp))
+                    }
+                }
+                if (history.isNotEmpty()) {
+                    item { Text("搜索历史", style = MiuixTheme.textStyles.title3) }
+                    items(history, key = { it }) { item ->
+                        Text(item, modifier = Modifier.fillMaxWidth().clickable { submit(item) }.padding(10.dp))
+                    }
+                    item { Button(onClick = { history = emptyList(); prefs.edit().remove("history").apply() }) { Text("清空搜索历史") } }
+                }
+            }
+        }
+    }
+}
