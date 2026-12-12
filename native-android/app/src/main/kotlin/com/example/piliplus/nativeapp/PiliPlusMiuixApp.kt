@@ -3,12 +3,6 @@ package com.example.piliplus.nativeapp
 import android.content.Context
 import androidx.activity.compose.BackHandler
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.TextStyle
@@ -130,20 +124,8 @@ fun PiliPlusMiuixApp() {
                 }
             },
         ) { paddingValues ->
-            AnimatedContent(
-                targetState = selectedVideo,
-                modifier = Modifier.fillMaxSize().padding(paddingValues),
-                transitionSpec = {
-                    if (targetState != null) {
-                        (slideInHorizontally(initialOffsetX = { it / 3 }) + fadeIn()) togetherWith
-                            (slideOutHorizontally(targetOffsetX = { -it / 8 }) + fadeOut())
-                    } else {
-                        (slideInHorizontally(initialOffsetX = { -it / 8 }) + fadeIn()) togetherWith
-                            (slideOutHorizontally(targetOffsetX = { it / 3 }) + fadeOut())
-                    }
-                },
-                label = "MiuixPageTransition",
-            ) { video ->
+            Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                val video = selectedVideo
                 if (video != null) {
                     NativeVideoDetailScreen(
                         aid = video.aid,
