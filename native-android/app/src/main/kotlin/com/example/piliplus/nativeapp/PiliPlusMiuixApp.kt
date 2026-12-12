@@ -121,27 +121,25 @@ fun PiliPlusMiuixApp() {
                 modifier = Modifier.fillMaxSize().padding(paddingValues)
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
-                Box(modifier = if (selectedTab == 0) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
-                    NativeHomeScreen(onOpenVideo = { aid, bvid -> selectedVideo = aid to bvid })
-                }
-                Box(modifier = if (selectedTab == 1) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
-                    NativeSettingsScreen(
-                        darkMode = darkMode,
-                        onDarkModeChanged = {
-                            darkMode = it
-                            appearancePrefs.edit().putBoolean("dark_mode", it).apply()
-                        },
-                    )
-                }
-                Box(modifier = if (selectedTab == 2) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
-                    NativeMineScreen(active = selectedTab == 2)
-                }
-                selectedVideo?.let { video ->
+                val video = selectedVideo
+                if (video != null) {
                     NativeVideoDetailScreen(
                         aid = video.first,
                         bvid = video.second,
                         onBack = { selectedVideo = null },
                     )
+                } else {
+                    when (selectedTab) {
+                        0 -> NativeHomeScreen(onOpenVideo = { aid, bvid -> selectedVideo = aid to bvid })
+                        1 -> NativeSettingsScreen(
+                            darkMode = darkMode,
+                            onDarkModeChanged = {
+                                darkMode = it
+                                appearancePrefs.edit().putBoolean("dark_mode", it).apply()
+                            },
+                        )
+                        2 -> NativeMineScreen(active = true)
+                    }
                 }
             }
         }
