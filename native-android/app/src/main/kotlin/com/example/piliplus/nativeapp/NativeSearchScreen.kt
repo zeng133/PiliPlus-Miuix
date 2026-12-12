@@ -33,11 +33,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import androidx.compose.ui.res.painterResource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -103,12 +101,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             IconButton(onClick = onBack) {
-                Icon(
-                    painter = painterResource(com.example.piliplus.nativeapp.R.drawable.ic_miuix_back),
-                    contentDescription = "返回",
-                    tint = MiuixTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(24.dp),
-                )
+                Text("‹", modifier = Modifier.size(24.dp), style = MiuixTheme.textStyles.title1, color = MiuixTheme.colorScheme.onBackground)
             }
             TextField(
                 value = keyword,
@@ -134,20 +127,10 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
                     } else onBack()
                 },
             ) {
-                Icon(
-                    painter = painterResource(com.example.piliplus.nativeapp.R.drawable.ic_miuix_clear),
-                    contentDescription = "清空",
-                    tint = MiuixTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(22.dp),
-                )
+                Text("×", modifier = Modifier.size(22.dp), style = MiuixTheme.textStyles.title2, color = MiuixTheme.colorScheme.onBackground)
             }
             IconButton(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) {
-                Icon(
-                    painter = painterResource(com.example.piliplus.nativeapp.R.drawable.ic_miuix_search),
-                    contentDescription = "搜索",
-                    tint = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
+                Text("⌕", modifier = Modifier.size(24.dp), style = MiuixTheme.textStyles.title1, color = MiuixTheme.colorScheme.primary)
             }
         }
 
