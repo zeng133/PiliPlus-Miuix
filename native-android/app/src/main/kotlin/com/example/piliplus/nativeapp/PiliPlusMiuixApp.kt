@@ -85,6 +85,7 @@ fun PiliPlusMiuixApp() {
         val items = listOf(
             NavigationItem("首页", HomeNavIcon),
             NavigationItem("设置", SettingsNavIcon),
+            NavigationItem("我的", SettingsNavIcon),
         )
         Scaffold(
             bottomBar = {
@@ -104,13 +105,13 @@ fun PiliPlusMiuixApp() {
                 modifier = Modifier.fillMaxSize().padding(paddingValues)
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
-                if (selectedTab == 0) {
-                    NativeHomeScreen()
-                } else {
-                    NativeSettingsScreen(
+                when (selectedTab) {
+                    0 -> NativeHomeScreen()
+                    1 -> NativeSettingsScreen(
                         darkMode = darkMode,
                         onDarkModeChanged = { darkMode = it },
                     )
+                    else -> NativeMineScreen()
                 }
             }
         }
@@ -248,11 +249,21 @@ private fun NativeSettingsScreen(
                 )
             }
         }
-        NativeAccountSection()
     }
 }
 
 @Composable
+@Composable
+private fun NativeMineScreen() {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("我的", style = MiuixTheme.textStyles.title1)
+        NativeAccountSection()
+    }
+}
+
 private fun NativeAccountSection() {
     val repository = remember { AccountRepository() }
     val scope = rememberCoroutineScope()
