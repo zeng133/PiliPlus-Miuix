@@ -1,7 +1,6 @@
 package com.example.piliplus.nativeapp
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -56,6 +55,10 @@ import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.navBackStackOf
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 
 private val HomeNavIcon: ImageVector = ImageVector.Builder(
     name = "Home", defaultWidth = 24.dp, defaultHeight = 24.dp,
@@ -88,16 +91,20 @@ private val SettingsNavIcon: ImageVector = ImageVector.Builder(
     }
 }.build()
 
+private sealed interface AppRoute : NavKey
+private data object HomeRoute : AppRoute
+private data class VideoRoute(val aid: Long, val bvid: String) : AppRoute
+
 @Composable
 fun PiliPlusMiuixApp() {
     val context = LocalContext.current
     val appearancePrefs = remember { context.getSharedPreferences("native_appearance", Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedVideo by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    val backStack = remember { navBackStackOf(HomeRoute) }
+    val isVideoPage = backStack.lastOrNull() is VideoRoute
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
-        BackHandler(enabled = selectedVideo != null) { selectedVideo = null }
         val items = listOf(
             NavigationItem("首页", HomeNavIcon),
             NavigationItem("设置", SettingsNavIcon),
@@ -105,7 +112,7 @@ fun PiliPlusMiuixApp() {
         )
         Scaffold(
             bottomBar = {
-                if (selectedVideo == null) {
+                if (!isVideoPage) {
                     FloatingNavigationBar {
                         items.forEachIndexed { index, item ->
                             FloatingNavigationBarItem(
@@ -119,32 +126,35 @@ fun PiliPlusMiuixApp() {
                 }
             },
         ) { paddingValues ->
-            Box(
-                modifier = Modifier.fillMaxSize().padding(paddingValues)
-                    .then(
-                        if (selectedVideo == null) Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
-                        else Modifier,
-                    ),
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.fillMaxSize().padding(paddingValues),
+                onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
+                transition = NavTransitions.MiuixDefault,
             ) {
-                val video = selectedVideo
-                if (video != null) {
-                    NativeVideoDetailScreen(
-                        aid = video.first,
-                        bvid = video.second,
-                        onBack = { selectedVideo = null },
-                    )
-                } else {
-                    when (selectedTab) {
-                        0 -> NativeHomeScreen(onOpenVideo = { aid, bvid -> selectedVideo = aid to bvid })
-                        1 -> NativeSettingsScreen(
-                            darkMode = darkMode,
-                            onDarkModeChanged = {
-                                darkMode = it
-                                appearancePrefs.edit().putBoolean("dark_mode", it).apply()
-                            },
-                        )
-                        2 -> NativeMineScreen(active = true)
+                entry<HomeRoute> {
+                    Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        when (selectedTab) {
+                            0 -> NativeHomeScreen(onOpenVideo = { aid, bvid ->
+                                backStack.add(VideoRoute(aid, bvid))
+                            })
+                            1 -> NativeSettingsScreen(
+                                darkMode = darkMode,
+                                onDarkModeChanged = {
+                                    darkMode = it
+                                    appearancePrefs.edit().putBoolean("dark_mode", it).apply()
+                                },
+                            )
+                            2 -> NativeMineScreen(active = true)
+                        }
                     }
+                }
+                entry<VideoRoute> { route ->
+                    NativeVideoDetailScreen(
+                        aid = route.aid,
+                        bvid = route.bvid,
+                        onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
+                    )
                 }
             }
         }
