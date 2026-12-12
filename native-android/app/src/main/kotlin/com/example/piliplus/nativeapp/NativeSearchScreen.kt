@@ -27,6 +27,7 @@ import com.example.piliplus.nativeapp.data.repository.SearchHotWord
 import com.example.piliplus.nativeapp.data.repository.SearchRepository
 import com.example.piliplus.nativeapp.data.repository.SearchSuggestion
 import com.example.piliplus.nativeapp.data.repository.SearchVideoItem
+import com.example.piliplus.nativeapp.data.repository.SearchUserItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
@@ -45,6 +46,8 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
     var hot by remember { mutableStateOf<List<SearchHotWord>>(emptyList()) }
     var suggestions by remember { mutableStateOf<List<SearchSuggestion>>(emptyList()) }
     var results by remember { mutableStateOf<List<SearchVideoItem>?>(null) }
+    var userResults by remember { mutableStateOf<List<SearchUserItem>?>(null) }
+    var searchMode by remember { mutableStateOf("video") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var history by remember { mutableStateOf(prefs.getStringSet("history", emptySet()).orEmpty().toList()) }
@@ -69,8 +72,11 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
         loading = true
         error = null
         results = null
+        userResults = null
         scope.launch {
-            try { results = repository.searchVideos(q) }
+            try {
+                if (searchMode == "user") userResults = repository.searchUsers(q)
+                else results = repository.searchVideos(q)
             catch (e: Exception) { error = e.message ?: "搜索失败" }
             finally { loading = false }
         }
@@ -88,12 +94,30 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
             )
             Button(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) { Text("搜索") }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { searchMode = "video"; results = null; userResults = null }) { Text(if (searchMode == "video") "✓ 视频" else "视频") }
+            Button(onClick = { searchMode = "user"; results = null; userResults = null }) { Text(if (searchMode == "user") "✓ 用户" else "用户") }
+        }
         when {
             loading -> Text("正在搜索…")
             error != null -> Text("加载失败：${error.orEmpty()}")
         }
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (results != null) {
+            if (userResults != null) {
+                items(userResults!!, key = { it.mid }) { item ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AsyncImage(model = item.face, contentDescription = null, modifier = Modifier.size(54.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(item.name, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
+                                Text("UID ${item.mid} · 粉丝 ${item.fans} · 视频 ${item.videos}", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                if (item.sign.isNotBlank()) Text(item.sign, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2)
+                                if (item.verify.isNotBlank()) Text(item.verify, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            } else if (results != null) {
                 items(results!!, key = { if (it.aid != 0L) it.aid else it.bvid.hashCode().toLong() }) { item ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
