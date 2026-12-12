@@ -12,6 +12,9 @@ data class BiliUser(
     val face: String,
     val level: Int,
     val vip: Boolean,
+    val following: Long,
+    val followers: Long,
+    val dynamicCount: Long,
 )
 
 class AccountRepository {
@@ -26,12 +29,28 @@ class AccountRepository {
         if (!data.optBoolean("isLogin", false)) {
             throw IllegalStateException("Cookie 无效或已过期，请重新导入")
         }
+
+        val mid = data.optLong("mid")
+        val statRoot = JSONObject(
+            BiliApiClient.get("https://api.bilibili.com/x/space/navnum?mid=$mid")
+        )
+        val statData = statRoot.optJSONObject("data")
+        if (statRoot.optInt("code", -1) != 0 || statData == null) {
+            throw IllegalStateException(
+                statRoot.optString("message").ifBlank { "用户统计信息获取失败" }
+            )
+        }
+
         BiliUser(
-            mid = data.optLong("mid"),
+            mid = mid,
             name = data.optString("uname", "Bilibili 用户"),
             face = data.optString("face"),
             level = data.optJSONObject("level_info")?.optInt("current_level") ?: 0,
             vip = data.optInt("vipStatus") == 1,
+            following = statData.optLong("following"),
+            followers = statData.optLong("follower"),
+            dynamicCount = statData.optLong("动态") .takeIf { it > 0 }
+                ?: statData.optLong("dynamic"),
         )
     }
 
