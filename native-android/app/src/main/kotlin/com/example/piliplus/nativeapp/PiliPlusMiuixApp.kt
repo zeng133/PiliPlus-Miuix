@@ -304,7 +304,7 @@ private fun NativeAccountSection() {
                 ) { Text("退出登录") }
             } else {
                 Text(
-                    "尚未登录。可从浏览器开发者工具或可信任的 Cookie 导出工具复制 Bilibili Cookie 后导入。",
+                    "尚未登录。支持直接粘贴 PiliPlus 导出的账号 JSON（包含 cookies 字段），也支持仅包含 Cookie 名称和值的 JSON；旧版 Cookie 请求头格式仍可使用。",
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
