@@ -1,23 +1,30 @@
 package com.example.piliplus.nativeapp.data.remote
 
+import com.example.piliplus.nativeapp.data.account.BiliCookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
  * Shared HTTP client for Bilibili APIs.
- * OkHttp transparently negotiates and decompresses gzip when Accept-Encoding
- * is not set manually. Do not add an explicit Accept-Encoding header here.
+ * OkHttp transparently negotiates and decompresses gzip responses.
  */
 object BiliApiClient {
-    private val client: OkHttpClient by lazy {
+    @Volatile private var client: OkHttpClient = buildClient(null)
+
+    @Synchronized
+    fun installCookieJar(jar: BiliCookieJar) {
+        client = buildClient(jar)
+    }
+
+    private fun buildClient(jar: BiliCookieJar?): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            .apply { if (jar != null) cookieJar(jar) }
             .build()
-    }
 
     fun get(url: String, referer: String = "https://www.bilibili.com/"): String {
         val request = Request.Builder()
