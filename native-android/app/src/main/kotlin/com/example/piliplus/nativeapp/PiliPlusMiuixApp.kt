@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -108,17 +109,21 @@ fun PiliPlusMiuixApp() {
                 }
             },
         ) { paddingValues ->
-            Column(
+            Box(
                 modifier = Modifier.fillMaxSize().padding(paddingValues)
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
-                when (selectedTab) {
-                    0 -> NativeHomeScreen()
-                    1 -> NativeSettingsScreen(
+                Box(modifier = if (selectedTab == 0) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
+                    NativeHomeScreen()
+                }
+                Box(modifier = if (selectedTab == 1) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
+                    NativeSettingsScreen(
                         darkMode = darkMode,
                         onDarkModeChanged = { darkMode = it },
                     )
-                    else -> NativeMineScreen()
+                }
+                Box(modifier = if (selectedTab == 2) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
+                    NativeMineScreen(active = selectedTab == 2)
                 }
             }
         }
@@ -260,7 +265,7 @@ private fun NativeSettingsScreen(
 }
 
 @Composable
-private fun NativeMineScreen() {
+private fun NativeMineScreen(active: Boolean) {
     var relationPage by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
     if (relationPage != null) {
         NativeRelationScreen(
@@ -274,7 +279,7 @@ private fun NativeMineScreen() {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("我的", style = MiuixTheme.textStyles.title1)
-            NativeAccountSection(onOpenRelation = { mid, fans -> relationPage = mid to fans })
+            NativeAccountSection(active = active, onOpenRelation = { mid, fans -> relationPage = mid to fans })
         }
     }
 }
@@ -328,7 +333,7 @@ private fun NativeRelationScreen(mid: Long, fans: Boolean, onBack: () -> Unit) {
 }
 
 @Composable
-private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
+private fun NativeAccountSection(active: Boolean, onOpenRelation: (Long, Boolean) -> Unit) {
     val repository = remember { AccountRepository() }
     val scope = rememberCoroutineScope()
     var cookieInput by remember { mutableStateOf("") }
@@ -351,8 +356,12 @@ private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (repository.hasLoginCookies()) verify()
+    var initialVerifyDone by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        if (active && !initialVerifyDone) {
+            initialVerifyDone = true
+            if (repository.hasLoginCookies()) verify()
+        }
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
