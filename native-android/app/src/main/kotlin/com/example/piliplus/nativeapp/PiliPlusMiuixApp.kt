@@ -1,5 +1,7 @@
 package com.example.piliplus.nativeapp
 
+import android.content.Context
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.TextStyle
@@ -29,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -86,8 +89,10 @@ private val SettingsNavIcon: ImageVector = ImageVector.Builder(
 
 @Composable
 fun PiliPlusMiuixApp() {
+    val context = LocalContext.current
+    val appearancePrefs = remember { context.getSharedPreferences("native_appearance", Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    var darkMode by remember { mutableStateOf(false) }
+    var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
         val items = listOf(
@@ -119,7 +124,10 @@ fun PiliPlusMiuixApp() {
                 Box(modifier = if (selectedTab == 1) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
                     NativeSettingsScreen(
                         darkMode = darkMode,
-                        onDarkModeChanged = { darkMode = it },
+                        onDarkModeChanged = {
+                            darkMode = it
+                            appearancePrefs.edit().putBoolean("dark_mode", it).apply()
+                        },
                     )
                 }
                 Box(modifier = if (selectedTab == 2) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
