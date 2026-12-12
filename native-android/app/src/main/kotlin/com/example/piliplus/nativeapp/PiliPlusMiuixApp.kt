@@ -2,7 +2,6 @@ package com.example.piliplus.nativeapp
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,8 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -49,6 +46,7 @@ import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -456,17 +454,14 @@ private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
                     "cookie" -> {
                         Text("使用 Cookie 登录", style = MiuixTheme.textStyles.title3)
                         Text("使用 App 端 API 实现的功能可能不可用。", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        BasicTextField(
+                        TextField(
                             value = cookieInput,
                             onValueChange = { cookieInput = it },
-                            modifier = Modifier.fillMaxWidth().height(112.dp)
-                                .verticalScroll(rememberScrollState()).padding(12.dp)
-                                .drawBehind {
-                                    drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
-                                },
-                            textStyle = MiuixTheme.textStyles.body2,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = "粘贴 Cookie 或账号 JSON",
+                            useLabelAsPlaceholder = true,
                             minLines = 3,
-                            maxLines = Int.MAX_VALUE,
+                            maxLines = 5,
                         )
                         Button(
                             onClick = {
