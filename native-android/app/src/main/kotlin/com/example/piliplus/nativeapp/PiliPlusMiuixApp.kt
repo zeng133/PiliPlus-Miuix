@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -210,7 +212,7 @@ private fun NativeSettingsScreen(
     onDarkModeChanged: (Boolean) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("设置", style = MiuixTheme.textStyles.title1)
@@ -310,9 +312,11 @@ private fun NativeAccountSection() {
                     BasicTextField(
                         value = cookieInput,
                         onValueChange = { cookieInput = it },
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(112.dp)
+                            .verticalScroll(rememberScrollState()).padding(12.dp),
                         textStyle = MiuixTheme.textStyles.body2,
                         minLines = 3,
+                        maxLines = Int.MAX_VALUE,
                     )
                 }
                 Button(
