@@ -253,7 +253,6 @@ private fun NativeSettingsScreen(
 }
 
 @Composable
-@Composable
 private fun NativeMineScreen() {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -264,6 +263,7 @@ private fun NativeMineScreen() {
     }
 }
 
+@Composable
 private fun NativeAccountSection() {
     val repository = remember { AccountRepository() }
     val scope = rememberCoroutineScope()
