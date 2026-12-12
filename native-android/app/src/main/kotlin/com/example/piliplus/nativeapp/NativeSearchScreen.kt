@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -77,7 +78,7 @@ internal fun NativeSearchScreen(onBack: () -> Unit) {
             try {
                 if (searchMode == "user") userResults = repository.searchUsers(q)
                 else results = repository.searchVideos(q)
-            catch (e: Exception) { error = e.message ?: "搜索失败" }
+            } catch (e: Exception) { error = e.message ?: "搜索失败" }
             finally { loading = false }
         }
     }
