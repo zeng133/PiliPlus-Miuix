@@ -1,6 +1,7 @@
 package com.example.piliplus.nativeapp
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -96,6 +97,7 @@ fun PiliPlusMiuixApp() {
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
+        BackHandler(enabled = selectedVideo != null) { selectedVideo = null }
         val items = listOf(
             NavigationItem("首页", HomeNavIcon),
             NavigationItem("设置", SettingsNavIcon),
