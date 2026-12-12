@@ -15,6 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.piliplus.nativeapp.data.repository.BiliLoginRepository
 import kotlinx.coroutines.delay
@@ -25,10 +28,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun NativeCredentialLoginScreen(onLoginSuccess: () -> Unit) {
+internal fun NativeCredentialLoginScreen(mode: String, onLoginSuccess: () -> Unit) {
     val repository = remember { BiliLoginRepository() }
     val scope = rememberCoroutineScope()
-    var mode by remember { mutableStateOf("password") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -51,15 +53,13 @@ internal fun NativeCredentialLoginScreen(onLoginSuccess: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { mode = "password"; message = "" }, modifier = Modifier.weight(1f)) { Text("密码登录") }
-                Button(onClick = { mode = "sms"; message = "" }, modifier = Modifier.weight(1f)) { Text("短信登录") }
-            }
             if (mode == "password") {
                 BasicTextField(
                     value = username,
                     onValueChange = { username = it },
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).drawBehind {
+                        drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.dp.toPx())
+                    },
                     textStyle = MiuixTheme.textStyles.body1,
                     decorationBox = { inner -> if (username.isEmpty()) Text("手机号 / 邮箱"); inner() },
                 )
