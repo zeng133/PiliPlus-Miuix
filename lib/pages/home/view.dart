@@ -8,6 +8,7 @@ import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,21 +45,20 @@ class _HomePageState extends CommonPageState<HomePage>
     if (_homeController.tabs.length > 1) {
       tabBar = Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: SizedBox(
-          height: 42,
-          width: double.infinity,
-          child: TabBar(
-            controller: _homeController.tabController,
-            tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
-            isScrollable: true,
-            dividerColor: Colors.transparent,
-            dividerHeight: 0,
-            splashBorderRadius: Style.mdRadius,
-            tabAlignment: TabAlignment.center,
-            onTap: (_) {
+        child: AnimatedBuilder(
+          animation: _homeController.tabController,
+          builder: (context, _) => MiuixTabRow(
+            tabs: _homeController.tabs.map((e) => e.label).toList(),
+            selectedTabIndex: _homeController.tabController.index,
+            minWidth: 64,
+            maxWidth: 132,
+            itemSpacing: 5,
+            onTabSelected: (index) {
               feedBack();
-              if (!_homeController.tabController.indexIsChanging) {
+              if (_homeController.tabController.index == index) {
                 _homeController.animateToTop();
+              } else {
+                _homeController.tabController.animateTo(index);
               }
             },
           ),
@@ -147,19 +147,20 @@ class _HomePageState extends CommonPageState<HomePage>
     return Expanded(
       child: SizedBox(
         height: 44,
-        child: Material(
+        child: MiuixPressable(
+          onPressed: () => Get.toNamed(
+            '/search',
+            parameters: _homeController.enableSearchWord
+                ? {'hintText': _homeController.defaultSearch.value}
+                : null,
+          ),
+          feedbackType: MiuixPressFeedbackType.sink,
+          sinkAmount: 0.985,
           borderRadius: borderRadius,
-          color: _colorScheme.onSecondaryContainer.withValues(alpha: 0.05),
-          child: InkWell(
-            borderRadius: borderRadius,
-            splashColor: _colorScheme.primaryContainer.withValues(
-              alpha: 0.3,
-            ),
-            onTap: () => Get.toNamed(
-              '/search',
-              parameters: _homeController.enableSearchWord
-                  ? {'hintText': _homeController.defaultSearch.value}
-                  : null,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: borderRadius,
+              color: _colorScheme.onSecondaryContainer.withValues(alpha: 0.05),
             ),
             child: Row(
               children: [
