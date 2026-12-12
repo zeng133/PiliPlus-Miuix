@@ -267,19 +267,29 @@ private fun NativeSettingsScreen(
 @Composable
 private fun NativeMineScreen(active: Boolean) {
     var relationPage by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
-    if (relationPage != null) {
-        NativeRelationScreen(
-            mid = relationPage!!.first,
-            fans = relationPage!!.second,
-            onBack = { relationPage = null },
-        )
-    } else {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Keep the account section composed behind the relation page. This preserves
+        // the verified BiliUser state when returning from following/follower lists.
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            modifier = if (relationPage == null) {
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            } else {
+                Modifier.size(0.dp)
+            },
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("我的", style = MiuixTheme.textStyles.title1)
-            NativeAccountSection(active = active, onOpenRelation = { mid, fans -> relationPage = mid to fans })
+            NativeAccountSection(
+                active = active && relationPage == null,
+                onOpenRelation = { mid, fans -> relationPage = mid to fans },
+            )
+        }
+        relationPage?.let { page ->
+            NativeRelationScreen(
+                mid = page.first,
+                fans = page.second,
+                onBack = { relationPage = null },
+            )
         }
     }
 }
