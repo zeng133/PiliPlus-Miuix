@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
@@ -34,6 +38,7 @@ import com.example.piliplus.nativeapp.data.repository.PopularVideoRepository
 import com.example.piliplus.nativeapp.data.repository.AccountRepository
 import com.example.piliplus.nativeapp.data.repository.BiliUser
 import kotlinx.coroutines.launch
+import coil.compose.AsyncImage
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
@@ -297,12 +302,45 @@ private fun NativeAccountSection() {
         ) {
             Text("Bilibili 账号", style = MiuixTheme.textStyles.title3)
             if (user != null) {
-                Text(user!!.name, style = MiuixTheme.textStyles.title2)
-                Text(
-                    "UID：${user!!.mid} · 等级：${user!!.level}${if (user!!.vip) " · 大会员" else ""}",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    AsyncImage(
+                        model = user!!.face,
+                        contentDescription = "用户头像",
+                        modifier = Modifier.size(68.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(user!!.name, style = MiuixTheme.textStyles.title2)
+                        Text("UID：${user!!.mid}", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        Text(
+                            buildString {
+                                append("Lv.${user!!.level}")
+                                if (user!!.vip) append(" · 大会员")
+                                if (user!!.vip && user!!.vipDueDate > 0L) {
+                                    append(" · 有效期至 ")
+                                    append(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA).format(java.util.Date(user!!.vipDueDate)))
+                                }
+                            },
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                if (user!!.officialDesc.isNotBlank()) Text(user!!.officialDesc, style = MiuixTheme.textStyles.body2)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("硬币 ${user!!.coin}")
+                    Text("经验 ${user!!.currentExp}/${user!!.nextExp}")
+                }
+                if (user!!.nextExp > user!!.currentExp && user!!.nextExp > 0L) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { (user!!.currentExp.toFloat() / user!!.nextExp).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
