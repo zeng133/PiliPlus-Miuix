@@ -1,6 +1,8 @@
 package com.example.piliplus.nativeapp
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import com.example.piliplus.nativeapp.data.model.PopularVideo
 import com.example.piliplus.nativeapp.data.repository.PopularVideoRepository
+import com.example.piliplus.nativeapp.data.repository.AccountRepository
+import com.example.piliplus.nativeapp.data.repository.BiliUser
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
@@ -236,7 +240,103 @@ private fun NativeSettingsScreen(
             ) {
                 Text("关于原生迁移", style = MiuixTheme.textStyles.title3)
                 Text(
-                    "当前版本已接入原生 HTTP 层和热门视频只读接口。账号、Cookie 与登录流程将在下一阶段迁移。",
+                    "已接入原生网络、热门视频和加密 Cookie 存储。",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+        NativeAccountSection()
+    }
+}
+
+@Composable
+private fun NativeAccountSection() {
+    val repository = remember { AccountRepository() }
+    val scope = rememberCoroutineScope()
+    var cookieInput by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf<BiliUser?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    suspend fun verify() {
+        busy = true
+        message = null
+        try {
+            user = repository.verifyCurrentAccount()
+            message = "账号验证成功"
+        } catch (exception: Exception) {
+            user = null
+            message = exception.message ?: "验证失败"
+        } finally {
+            busy = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (repository.hasLoginCookies()) verify()
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Bilibili 账号", style = MiuixTheme.textStyles.title3)
+            if (user != null) {
+                Text(user!!.name, style = MiuixTheme.textStyles.body1)
+                Text(
+                    "UID：${user!!.mid} · 等级：${user!!.level}${if (user!!.vip) " · 大会员" else ""}",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Button(
+                    onClick = {
+                        repository.logout()
+                        user = null
+                        cookieInput = ""
+                        message = "已退出登录并清除本地 Cookie"
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                ) { Text("退出登录") }
+            } else {
+                Text(
+                    "尚未登录。可从浏览器开发者工具或可信任的 Cookie 导出工具复制 Bilibili Cookie 后导入。",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    BasicTextField(
+                        value = cookieInput,
+                        onValueChange = { cookieInput = it },
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        textStyle = MiuixTheme.textStyles.body2,
+                        minLines = 3,
+                    )
+                }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            message = null
+                            try {
+                                repository.importCookie(cookieInput)
+                                verify()
+                                cookieInput = ""
+                            } catch (exception: Exception) {
+                                message = exception.message ?: "Cookie 导入失败"
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && cookieInput.isNotBlank(),
+                ) { Text(if (busy) "验证中…" else "导入并验证 Cookie") }
+            }
+            if (message != null) {
+                Text(
+                    message.orEmpty(),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
