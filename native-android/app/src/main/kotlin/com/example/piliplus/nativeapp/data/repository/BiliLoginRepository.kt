@@ -7,12 +7,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import okhttp3.FormBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.security.KeyFactory
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import java.util.UUID
+import javax.crypto.Cipher
 
 data class BiliQrCode(val authCode: String, val url: String)
+data class BiliWebKey(val hash: String, val publicKey: String)
+data class BiliLoginResult(val success: Boolean, val message: String, val code: Int = 0)
 enum class BiliQrStatus { WAITING, SCANNED, EXPIRED, SUCCESS }
 
 class BiliLoginRepository {
@@ -66,6 +74,117 @@ class BiliLoginRepository {
         }
     }
 
+
+    suspend fun fetchWebKey(): BiliWebKey = withContext(Dispatchers.IO) {
+        val root = JSONObject(BiliApiClient.get("https://passport.bilibili.com/x/passport-login/web/key"))
+        if (root.optInt("code", -1) != 0) throw IllegalStateException(root.optString("message"))
+        val data = root.optJSONObject("data") ?: throw IllegalStateException("登录公钥数据为空")
+        BiliWebKey(data.optString("hash"), data.optString("key"))
+    }
+
+    suspend fun loginByPassword(username: String, password: String): BiliLoginResult =
+        withContext(Dispatchers.IO) {
+            val key = fetchWebKey()
+            val params = signedParams(mapOf(
+                "bili_local_id" to DEVICE_ID, "build" to "2001100", "buvid" to BUVID,
+                "c_locale" to "zh_CN", "channel" to "master", "device" to "phone",
+                "device_id" to DEVICE_ID, "device_name" to "Android", "device_platform" to "Android",
+                "disable_rcmd" to "0", "dt" to encode(rsaEncrypt(randomString(16), key.publicKey)),
+                "from_pv" to "main.homepage.avatar-nologin.all.click",
+                "from_url" to encode("bilibili://pegasus/promo"), "local_id" to BUVID,
+                "mobi_app" to "android_hd", "password" to rsaEncrypt(key.hash + password, key.publicKey),
+                "permission" to "ALL", "platform" to "android", "s_locale" to "zh_CN",
+                "statistics" to STATISTICS, "username" to username
+            ))
+            val root = JSONObject(postForm("https://passport.bilibili.com/x/passport-login/oauth2/login", params))
+            if (root.optInt("code", -1) != 0) return@withContext BiliLoginResult(false, root.optString("message").ifBlank { "密码登录失败" }, root.optInt("code", -1))
+            val data = root.optJSONObject("data") ?: JSONObject()
+            if (data.optInt("status") == 2) return@withContext BiliLoginResult(false, data.optString("message").ifBlank { "登录环境存在风险，需要额外验证" }, 2)
+            if (!saveCookiesFromLoginData(data)) return@withContext BiliLoginResult(false, "登录接口未返回有效 Cookie")
+            BiliLoginResult(true, "登录成功")
+        }
+
+    suspend fun sendSmsCode(phone: String, countryCode: Int): String = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val params = signedParams(mapOf(
+            "build" to "2001100", "buvid" to BUVID, "c_locale" to "zh_CN", "channel" to "master",
+            "cid" to countryCode.toString(), "disable_rcmd" to "0", "local_id" to BUVID,
+            "login_session_id" to md5(BUVID + now.toString()), "mobi_app" to "android_hd",
+            "platform" to "android", "s_locale" to "zh_CN", "statistics" to STATISTICS,
+            "tel" to phone, "ts" to (now / 1000L).toString()
+        ))
+        val root = JSONObject(postForm("https://passport.bilibili.com/x/passport-login/sms/send", params))
+        val data = root.optJSONObject("data") ?: JSONObject()
+        if (root.optInt("code", -1) != 0 || data.optString("recaptcha_url").isNotEmpty()) {
+            throw IllegalStateException(root.optString("message").ifBlank { "短信验证码发送失败" })
+        }
+        data.optString("captcha_key").takeIf { it.isNotBlank() } ?: throw IllegalStateException("服务器未返回 captcha_key")
+    }
+
+    suspend fun loginBySms(phone: String, countryCode: Int, code: String, captchaKey: String): BiliLoginResult =
+        withContext(Dispatchers.IO) {
+            val key = fetchWebKey()
+            val params = signedParams(mapOf(
+                "bili_local_id" to DEVICE_ID, "build" to "2001100", "buvid" to BUVID,
+                "c_locale" to "zh_CN", "captcha_key" to captchaKey, "channel" to "master",
+                "cid" to countryCode.toString(), "code" to code, "device" to "phone",
+                "device_id" to DEVICE_ID, "device_name" to "Android", "device_platform" to "Android",
+                "disable_rcmd" to "0", "dt" to encode(rsaEncrypt(randomString(16), key.publicKey)),
+                "from_pv" to "main.my-information.my-login.0.click",
+                "from_url" to encode("bilibili://user_center/mine"), "local_id" to BUVID,
+                "mobi_app" to "android_hd", "platform" to "android", "s_locale" to "zh_CN",
+                "statistics" to STATISTICS, "tel" to phone
+            ))
+            val root = JSONObject(postForm("https://passport.bilibili.com/x/passport-login/login/sms", params))
+            if (root.optInt("code", -1) != 0) return@withContext BiliLoginResult(false, root.optString("message").ifBlank { "短信登录失败" }, root.optInt("code", -1))
+            val data = root.optJSONObject("data") ?: JSONObject()
+            if (!saveCookiesFromLoginData(data)) return@withContext BiliLoginResult(false, "登录接口未返回有效 Cookie")
+            BiliLoginResult(true, "登录成功")
+        }
+
+    private fun saveCookiesFromLoginData(data: JSONObject): Boolean {
+        val cookies = data.optJSONObject("cookie_info")?.optJSONArray("cookies") ?: return false
+        val header = buildList {
+            for (i in 0 until cookies.length()) {
+                val item = cookies.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                val value = item.optString("value")
+                if (name.isNotBlank() && value.isNotBlank()) add(name + "=" + value)
+            }
+        }.joinToString("; ")
+        if (header.isBlank()) return false
+        BiliAccountManager.importCookie(header)
+        return true
+    }
+
+    private fun postForm(endpoint: String, params: Map<String, String>): String {
+        val body = FormBody.Builder().apply { params.forEach { (key, value) -> add(key, value) } }.build()
+        val request = Request.Builder().url(endpoint)
+            .header("User-Agent", "Mozilla/5.0 BiliDroid/2.0.1 (bbcallen@gmail.com) os/android model/android_hd mobi_app/android_hd build/2001100")
+            .header("app-key", "android_hd").header("Accept", "application/json")
+            .post(body).build()
+        okhttp3.OkHttpClient().newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("登录接口 HTTP " + response.code)
+            return response.body?.string() ?: throw IllegalStateException("登录接口返回空响应")
+        }
+    }
+
+    private fun rsaEncrypt(value: String, pem: String): String {
+        val encoded = pem.replace("-----BEGIN PUBLIC KEY-----", "")
+            .replace("-----END PUBLIC KEY-----", "").replace("\\s".toRegex(), "")
+        val publicKey = KeyFactory.getInstance("RSA").generatePublic(
+            X509EncodedKeySpec(Base64.getDecoder().decode(encoded))
+        )
+        val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
+        cipher.init(Cipher.ENCRYPT_MODE, publicKey)
+        return Base64.getEncoder().encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun randomString(length: Int): String {
+        val chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        return buildString { repeat(length) { append(chars.random()) } }
+    }
+
     private fun signedParams(input: Map<String, String>): Map<String, String> {
         val params = input.toMutableMap()
         params["appkey"] = APP_KEY
@@ -101,6 +220,9 @@ class BiliLoginRepository {
             .joinToString("") { "%02x".format(it) }
 
     private companion object {
+        val DEVICE_ID = UUID.randomUUID().toString().replace("-", "")
+        val BUVID = "XY" + UUID.randomUUID().toString().replace("-", "").uppercase()
+        const val STATISTICS = "{\"appId\":5,\"platform\":3,\"version\":\"2.0.1\",\"abtest\":\"\"}"
         const val APP_KEY = "dfca71928277209b"
         const val APP_SECRET = "b5475a8825547a4fc26c7d518eaaa02e"
     }
