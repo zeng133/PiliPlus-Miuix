@@ -18,25 +18,33 @@ class ToolbarIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
+    const radius = BorderRadius.all(Radius.circular(18));
     return Tooltip(
       message: tooltip ?? '',
       child: SizedBox(
         width: 36,
         height: 36,
-        child: MiuixIconButton(
-        onPressed: onPressed,
-        minWidth: 36,
-        minHeight: 36,
-        cornerRadius: 18,
-        backgroundColor: selected ? colorScheme.secondaryContainer : null,
-        child: IconTheme(
-          data: IconThemeData(
-            color: selected
-                ? colorScheme.onSecondaryContainer
-                : colorScheme.outline,
+        child: MiuixPressable(
+          onPressed: onPressed,
+          feedbackType: MiuixPressFeedbackType.sink,
+          sinkAmount: 0.94,
+          borderRadius: radius,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: selected ? colorScheme.secondaryContainer : null,
+              borderRadius: radius,
+            ),
+            child: Center(
+              child: IconTheme(
+                data: IconThemeData(
+                  color: selected
+                      ? colorScheme.onSecondaryContainer
+                      : colorScheme.outline,
+                ),
+                child: icon,
+              ),
+            ),
           ),
-          child: icon,
-        ),
         ),
       ),
     );
