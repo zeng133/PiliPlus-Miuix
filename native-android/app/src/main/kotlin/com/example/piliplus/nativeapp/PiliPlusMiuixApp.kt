@@ -153,9 +153,12 @@ private fun NativeHomeScreen() {
         }
     }
 
+    var showSearch by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { refresh() }
 
-    Column(
+    if (showSearch) {
+        NativeSearchScreen(onBack = { showSearch = false })
+    } else Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -171,8 +174,11 @@ private fun NativeHomeScreen() {
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
-            Button(onClick = { refresh() }, enabled = !loading) {
-                Text(if (loading) "加载中" else "刷新")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { showSearch = true }) { Text("搜索") }
+                Button(onClick = { refresh() }, enabled = !loading) {
+                    Text(if (loading) "加载中" else "刷新")
+                }
             }
         }
 
