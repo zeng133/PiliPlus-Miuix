@@ -98,7 +98,7 @@ private fun NativeHomeScreen() {
         Text(
             text = "原生版迁移预览",
             style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariant,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -109,7 +109,7 @@ private fun NativeHomeScreen() {
                 Text(
                     "当前使用 Kotlin、Jetpack Compose 和官方 Miuix 组件。原 Flutter 业务功能将在后续阶段逐项迁移。",
                     style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
@@ -149,7 +149,7 @@ private fun NativeSettingsScreen(
                 Text(
                     if (darkMode) "当前：深色模式" else "当前：浅色模式",
                     style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Button(
                     onClick = { onDarkModeChanged(!darkMode) },
@@ -168,7 +168,7 @@ private fun NativeSettingsScreen(
                 Text(
                     "本分支用于逐步替换 Flutter。旧版保留在 main 分支，迁移完成并验证功能后再考虑切换。",
                     style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
