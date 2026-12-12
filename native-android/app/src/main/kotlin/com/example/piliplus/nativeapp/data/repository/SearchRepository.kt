@@ -59,7 +59,13 @@ class SearchRepository {
         val url = HttpUrl.Builder().scheme("https").host("api.bilibili.com")
             .addPathSegments("x/web-interface/wbi/search/type")
             .apply { signed.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
-        val root = JSONObject(BiliApiClient.get(url.toString(), "https://search.bilibili.com/video?keyword=$keyword"))
+        // Build Referer with OkHttp URL encoding. Raw CJK characters are invalid in HTTP header values.
+        val referer = HttpUrl.Builder().scheme("https").host("search.bilibili.com")
+            .addPathSegments("video")
+            .addQueryParameter("keyword", keyword)
+            .build()
+            .toString()
+        val root = JSONObject(BiliApiClient.get(url.toString(), referer))
         check(root.optInt("code") == 0) { root.optString("message", "搜索失败") }
         val list = root.optJSONObject("data")?.optJSONArray("result") ?: JSONArray()
         buildList {
