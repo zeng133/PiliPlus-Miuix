@@ -96,10 +96,6 @@ fun PiliPlusMiuixApp() {
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
-        if (selectedVideo != null) {
-            val video = selectedVideo!!
-            NativeVideoDetailScreen(aid = video.first, bvid = video.second, onBack = { selectedVideo = null })
-        } else {
         val items = listOf(
             NavigationItem("首页", HomeNavIcon),
             NavigationItem("设置", SettingsNavIcon),
@@ -107,14 +103,16 @@ fun PiliPlusMiuixApp() {
         )
         Scaffold(
             bottomBar = {
-                FloatingNavigationBar {
-                    items.forEachIndexed { index, item ->
-                        FloatingNavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            icon = item.icon,
-                            label = item.label,
-                        )
+                if (selectedVideo == null) {
+                    FloatingNavigationBar {
+                        items.forEachIndexed { index, item ->
+                            FloatingNavigationBarItem(
+                                selected = selectedTab == index,
+                                onClick = { selectedTab = index },
+                                icon = item.icon,
+                                label = item.label,
+                            )
+                        }
                     }
                 }
             },
@@ -138,8 +136,14 @@ fun PiliPlusMiuixApp() {
                 Box(modifier = if (selectedTab == 2) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
                     NativeMineScreen(active = selectedTab == 2)
                 }
+                selectedVideo?.let { video ->
+                    NativeVideoDetailScreen(
+                        aid = video.first,
+                        bvid = video.second,
+                        onBack = { selectedVideo = null },
+                    )
+                }
             }
-        }
         }
     }
 }
