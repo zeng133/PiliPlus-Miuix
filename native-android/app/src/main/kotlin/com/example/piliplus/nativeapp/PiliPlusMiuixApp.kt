@@ -331,6 +331,7 @@ private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
     val repository = remember { AccountRepository() }
     val scope = rememberCoroutineScope()
     var cookieInput by remember { mutableStateOf("") }
+    var showQrLogin by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf<BiliUser?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -434,10 +435,24 @@ private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
                 ) { Text("退出登录") }
             } else {
                 Text(
-                    "尚未登录。支持直接粘贴 PiliPlus 导出的账号 JSON（包含 cookies 字段），也支持仅包含 Cookie 名称和值的 JSON；旧版 Cookie 请求头格式仍可使用。",
+                    "支持官方扫码登录和 Cookie 导入。密码、短信登录正在迁移。",
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
+                Button(
+                    onClick = { showQrLogin = !showQrLogin },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                ) { Text(if (showQrLogin) "收起扫码登录" else "使用哔哩哔哩官方 App 扫码登录") }
+                if (showQrLogin) {
+                    NativeQrLoginScreen(
+                        onBack = { showQrLogin = false },
+                        onLoginSuccess = {
+                            showQrLogin = false
+                            scope.launch { verify() }
+                        },
+                    )
+                }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     BasicTextField(
                         value = cookieInput,
