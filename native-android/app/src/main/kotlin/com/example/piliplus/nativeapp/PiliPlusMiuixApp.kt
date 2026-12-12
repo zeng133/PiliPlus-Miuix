@@ -453,6 +453,9 @@ private fun NativeAccountSection(onOpenRelation: (Long, Boolean) -> Unit) {
                         },
                     )
                 }
+                NativeCredentialLoginScreen(
+                    onLoginSuccess = { scope.launch { verify() } },
+                )
                 Card(modifier = Modifier.fillMaxWidth()) {
                     BasicTextField(
                         value = cookieInput,
