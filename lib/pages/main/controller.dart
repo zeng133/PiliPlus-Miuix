@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/common/widgets/miuix_spring_curve.dart';
 import 'package:PiliPlus/grpc/dyn.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/msg.dart';
@@ -295,9 +296,17 @@ class MainController extends GetxController
     if (value != selectedIndex.value) {
       selectedIndex.value = value;
       if (mainTabBarView) {
-        controller.animateTo(value);
+        controller.animateTo(
+          value,
+          duration: const Duration(milliseconds: 420),
+          curve: const MiuixSpringCurve(),
+        );
       } else {
-        controller.jumpToPage(value);
+        controller.animateToPage(
+          value,
+          duration: const Duration(milliseconds: 420),
+          curve: const MiuixSpringCurve(),
+        );
       }
       if (currentNav == NavigationBarType.home) {
         checkDefaultSearch();
