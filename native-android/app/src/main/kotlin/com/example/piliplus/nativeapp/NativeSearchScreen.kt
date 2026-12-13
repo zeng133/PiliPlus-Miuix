@@ -41,6 +41,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -134,17 +135,16 @@ internal fun NativeSearchScreen(onBack: () -> Unit, onOpenVideo: (Long, String) 
                 Icon(painter = painterResource(R.drawable.ic_search_search), contentDescription = "搜索", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.primary)
             }
         }
-        Row(
+        TabRow(
+            tabs = listOf("视频", "用户"),
+            selectedTabIndex = if (searchMode == "user") 1 else 0,
+            onTabSelected = { index ->
+                searchMode = if (index == 1) "user" else "video"
+                results = null
+                userResults = null
+            },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = { searchMode = "video"; results = null; userResults = null },
-            ) { Text(if (searchMode == "video") "视频 ✓" else "视频") }
-            Button(
-                onClick = { searchMode = "user"; results = null; userResults = null },
-            ) { Text(if (searchMode == "user") "用户 ✓" else "用户") }
-        }
+        )
 
         when {
             loading -> Text("正在搜索…", modifier = Modifier.padding(horizontal = 16.dp))
