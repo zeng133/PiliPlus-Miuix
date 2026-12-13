@@ -54,14 +54,15 @@ object BiliApiClient {
                 .forEach { (name, value) -> builder.header(name, value) }
         }
 
-        // Resolve the cookie header with the same matcher used for diagnostics.
-        // This also avoids an empty Cookie header when the jar contains only
-        // cookies for another host or path.
-        activeJar?.cookieHeaderFor(target)
-            ?.takeIf { it.isNotBlank() }
-            ?.let { builder.header("Cookie", it) }
-
-        extraHeaders.forEach { (name, value) -> builder.header(name, value) }
+        // OkHttp's CookieJar is the single source of truth for the transmitted
+        // Cookie header. This mirrors PiliPlus AccountManager.loadForRequest()
+        // and prevents a manually supplied Cookie header from being replaced
+        // by the later BridgeInterceptor cookie resolution.
+        extraHeaders.forEach { (name, value) ->
+            if (!name.equals("Cookie", ignoreCase = true)) {
+                builder.header(name, value)
+            }
+        }
         val request = builder.get().build()
 
         client.newCall(request).execute().use { response ->
