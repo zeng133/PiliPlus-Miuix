@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.nestedScroll
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.geometry.Offset
@@ -134,7 +134,11 @@ internal fun NativeHomeScreen(
     val refreshThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
 
     suspend fun loadPage(reset: Boolean) {
-        if (homeState.loading || (!reset && !homeState.canLoadMore)) return
+        if (homeState.loading) {
+            homeState.refreshing = false
+            return
+        }
+        if (!reset && !homeState.canLoadMore) return
         homeState.loading = true
         homeState.error = null
         try {
