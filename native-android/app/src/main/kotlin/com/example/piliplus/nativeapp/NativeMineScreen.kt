@@ -162,12 +162,13 @@ internal fun NativeMineScreen(
     }
 
     suspend fun openSection(section: MineSectionKey) {
+        val loginPanelOffset = if (loginPanelVisible && user == null) 1 else 0
         val index = when (section) {
             MineSectionKey.FAVORITES -> 4
             MineSectionKey.HISTORY -> 5
             MineSectionKey.LATER -> 6
             MineSectionKey.SUBSCRIPTIONS -> 7
-        }
+        } + loginPanelOffset
         scrollState.animateScrollToItem(index)
     }
 
@@ -441,7 +442,7 @@ private fun MineUserInfo(
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                             color = MiuixTheme.colorScheme.primary,
                             style = MiuixTheme.textStyles.body2,
-                            weight = FontWeight.Bold,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
@@ -462,7 +463,7 @@ private fun MineUserInfo(
                             else -> user.name
                         },
                         style = MiuixTheme.textStyles.title2,
-                        weight = FontWeight.Bold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                     )
                     if (user != null) {
@@ -472,7 +473,7 @@ private fun MineUserInfo(
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 color = MiuixTheme.colorScheme.primary,
                                 style = MiuixTheme.textStyles.body2,
-                                weight = FontWeight.Bold,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }
@@ -526,7 +527,7 @@ private fun MineStatItem(value: String, label: String, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(value, style = MiuixTheme.textStyles.title2, weight = FontWeight.Bold)
+        Text(value, style = MiuixTheme.textStyles.title2, fontWeight = FontWeight.Bold)
         Text(label, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }
@@ -617,7 +618,7 @@ private fun MinePreviewSection(
             modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(section.title, style = MiuixTheme.textStyles.title3, weight = FontWeight.Bold)
+            Text(section.title, style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.Bold)
             data?.count?.let {
                 Text(
                     "  $it",
@@ -703,7 +704,7 @@ private fun MinePreviewCard(item: MinePreviewItem, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(item.title, maxLines = 2, style = MiuixTheme.textStyles.body1, weight = FontWeight.Medium)
+                Text(item.title, maxLines = 2, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
                 if (item.subtitle.isNotBlank()) {
                     Text(
                         item.subtitle,
@@ -736,7 +737,7 @@ private fun MineLoginPanel(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("登录 Bilibili", style = MiuixTheme.textStyles.title3, weight = FontWeight.Bold)
+                Text("登录 Bilibili", style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 Button(onClick = onBack) { Text("收起") }
             }
