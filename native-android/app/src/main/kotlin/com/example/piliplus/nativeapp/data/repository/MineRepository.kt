@@ -23,6 +23,8 @@ data class MinePreviewItem(
     val aid: Long = 0L,
     val bvid: String = "",
     val badge: String = "",
+    val progressLabel: String = "",
+    val progressFraction: Float? = null,
 )
 
 data class MineSectionData(
@@ -91,20 +93,26 @@ class MineRepository {
                 val progress = item.optInt("progress")
                 val duration = item.optInt("duration")
                 val progressText = when {
+                    duration <= 0 -> ""
                     progress == -1 -> "已看完"
-                    duration > 0 && progress > 0 -> "${formatDuration(progress)} / ${formatDuration(duration)}"
-                    duration > 0 -> formatDuration(duration)
-                    else -> ""
+                    else -> "${formatDuration(progress.coerceAtLeast(0))} / ${formatDuration(duration)}"
+                }
+                val progressFraction = when {
+                    progress == -1 -> 1f
+                    duration > 0 && progress > 0 -> (progress.toFloat() / duration).coerceIn(0f, 1f)
+                    else -> null
                 }
                 add(
                     MinePreviewItem(
                         id = "${history.optString("business")}:$aid:$index",
                         title = item.optString("title").ifBlank { "历史记录" },
                         cover = item.optString("cover"),
-                        subtitle = listOf(author, progressText).filter { it.isNotBlank() }.joinToString(" · "),
+                        subtitle = "",
                         aid = aid,
                         bvid = bvid,
-                        badge = item.optString("badge"),
+                        badge = if (item.optInt("is_fav") == 1) "已收藏" else item.optString("badge"),
+                        progressLabel = progressText,
+                        progressFraction = progressFraction,
                     ),
                 )
             }
@@ -131,11 +139,27 @@ class MineRepository {
                 val owner = item.optJSONObject("owner") ?: JSONObject()
                 val progress = item.optInt("progress")
                 val duration = item.optInt("duration")
+                val rights = item.optJSONObject("rights") ?: JSONObject()
+                val charging = item.optJSONObject("charging_pay")?.optInt("level", 0)?.let { it > 0 } == true
+                val pgcLabel = item.optString("pgc_label")
+                val isPugv = item.optBoolean("is_pugv", false)
+                val badge = when {
+                    charging -> "充电专属"
+                    rights.optInt("is_cooperation") == 1 -> "合作"
+                    pgcLabel.isNotBlank() -> pgcLabel
+                    isPugv -> "课堂"
+                    else -> ""
+                }
                 val progressText = when {
-                    progress == -1 -> "已看完"
-                    duration > 0 && progress > 0 -> "${formatDuration(progress)} / ${formatDuration(duration)}"
+                    progress != 0 && duration > 0 && progress == -1 -> "已看完"
+                    progress != 0 && duration > 0 -> "${formatDuration(progress.coerceAtLeast(0))} / ${formatDuration(duration)}"
                     duration > 0 -> formatDuration(duration)
                     else -> ""
+                }
+                val progressFraction = when {
+                    progress == -1 -> 1f
+                    progress > 0 && duration > 0 -> (progress.toFloat() / duration).coerceIn(0f, 1f)
+                    else -> null
                 }
                 add(
                     MinePreviewItem(
@@ -143,12 +167,12 @@ class MineRepository {
                             ?: item.optString("bvid").ifBlank { index.toString() },
                         title = item.optString("title").ifBlank { "稍后再看" },
                         cover = item.optString("pic"),
-                        subtitle = listOf(owner.optString("name"), progressText)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · "),
+                        subtitle = "",
                         aid = item.optLong("aid"),
                         bvid = item.optString("bvid"),
-                        badge = item.optString("pgc_label"),
+                        badge = badge,
+                        progressLabel = progressText,
+                        progressFraction = progressFraction,
                     ),
                 )
             }
@@ -176,7 +200,7 @@ class MineRepository {
                         id = item.optLong("id").toString().ifBlank { index.toString() },
                         title = item.optString("title").ifBlank { "未命名订阅" },
                         cover = item.optString("cover"),
-                        subtitle = "$typeLabel · ${item.optInt("media_count")} 条内容",
+                        subtitle = "",
                         badge = typeLabel,
                     ),
                 )
