@@ -34,11 +34,14 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.piliplus.nativeapp.data.repository.AccountRepository
 import com.example.piliplus.nativeapp.data.repository.BiliRelationUser
+import com.example.piliplus.nativeapp.data.repository.BiliRelationTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -65,7 +68,7 @@ private fun NativeRelationListScreen(
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
     val cachedUser = remember { repository.cachedCurrentUser() }
-    val isOwner = cachedUser?.mid == mid
+    val isOwner = cachedUser?.mid == mid || repository.accountCookieMid() == mid
 
     var users by remember { mutableStateOf<List<BiliRelationUser>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -73,14 +76,26 @@ private fun NativeRelationListScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
+    var hasMore by remember { mutableStateOf(true) }
     var order by remember { mutableStateOf("") }
     var relationMeta by remember { mutableStateOf<com.example.piliplus.nativeapp.data.repository.BiliRelationPage?>(null) }
+    var followingTags by remember {
+        mutableStateOf(listOf(BiliRelationTag(tagId = null, name = "全部关注", count = null)))
+    }
+    var selectedTagIndex by remember { mutableIntStateOf(0) }
+    var tagsLoading by remember { mutableStateOf(false) }
+    var tagsError by remember { mutableStateOf<String?>(null) }
+    val selectedTagId = if (!fans && isOwner) {
+        followingTags.getOrNull(selectedTagIndex)?.tagId
+    } else {
+        null
+    }
     var retryCounter by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
 
     suspend fun loadPage(reset: Boolean) {
         if (loading || loadingMore) return
-        if (!reset && total > 0 && users.size >= total) return
+        if (!reset && !hasMore) return
         if (reset) loading = true else loadingMore = true
         error = null
         try {
@@ -91,10 +106,16 @@ private fun NativeRelationListScreen(
                 page = nextPage,
                 pageSize = 20,
                 orderType = order,
+                tagId = selectedTagId,
             )
             users = if (reset) result.items else users + result.items
             total = result.total
             page = nextPage
+            hasMore = when {
+                result.items.isEmpty() -> false
+                result.total > 0 -> users.size < result.total
+                else -> result.items.size >= 20
+            }
             relationMeta = result
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -106,10 +127,31 @@ private fun NativeRelationListScreen(
         }
     }
 
-    LaunchedEffect(mid, fans, order, retryCounter) {
+    LaunchedEffect(mid, fans, isOwner) {
+        if (!fans && isOwner) {
+            tagsLoading = true
+            tagsError = null
+            try {
+                followingTags = listOf(
+                    BiliRelationTag(tagId = null, name = "全部关注", count = null),
+                ) + repository.loadFollowingTags()
+                selectedTagIndex = 0
+            } catch (exception: Exception) {
+                tagsError = exception.message ?: "关注分组加载失败"
+                followingTags = listOf(
+                    BiliRelationTag(tagId = null, name = "全部关注", count = null),
+                )
+            } finally {
+                tagsLoading = false
+            }
+        }
+    }
+
+    LaunchedEffect(mid, fans, order, selectedTagId, retryCounter) {
         users = emptyList()
         page = 0
         total = 0
+        hasMore = true
         relationMeta = null
         gridState.scrollToItem(0)
         listState.scrollToItem(0)
@@ -123,7 +165,7 @@ private fun NativeRelationListScreen(
         }
     }
 
-    LaunchedEffect(gridState, listState, mid, fans, order) {
+    LaunchedEffect(gridState, listState, mid, fans, order, selectedTagId) {
         snapshotFlow {
             if (fans) {
                 gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -132,7 +174,6 @@ private fun NativeRelationListScreen(
             }
         }.collect { lastVisible ->
             val currentSize = users.size
-            val hasMore = if (total > 0) currentSize < total else currentSize > 0 && currentSize % 20 == 0
             if (
                 lastVisible >= 0 &&
                 currentSize > 0 &&
@@ -151,6 +192,31 @@ private fun NativeRelationListScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (!fans && isOwner) {
+            TabRow(
+                tabs = followingTags.map { tag ->
+                    tag.count?.let { "${tag.name}($it)" } ?: tag.name
+                },
+                selectedTabIndex = selectedTagIndex.coerceIn(0, followingTags.lastIndex.coerceAtLeast(0)),
+                onTabSelected = { selectedTagIndex = it },
+                modifier = Modifier.fillMaxWidth(),
+                colors = TabRowDefaults.tabRowColors(
+                    backgroundColor = MiuixTheme.colorScheme.surface,
+                    contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    selectedBackgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                    selectedContentColor = MiuixTheme.colorScheme.onBackground,
+                ),
+            )
+            if (tagsError != null) {
+                Text(
+                    "分组列表加载失败：${tagsError.orEmpty()}",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    color = MiuixTheme.colorScheme.error,
+                    style = MiuixTheme.textStyles.body2,
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -194,7 +260,7 @@ private fun NativeRelationListScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text("接口返回 0 条记录", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    Text("接口：${relationMeta?.endpoint ?: if (fans) "/x/relation/fans" else "/x/relation/followings"}")
+                    Text("接口：${relationMeta?.endpoint ?: if (fans) "/x/relation/fans" else (selectedTagId?.let { "/x/relation/tag?tagid=$it" } ?: "/x/relation/followings")}")
                     Text("UID：$mid")
                     Text("本机 Cookie：${relationMeta?.cookieNames?.sorted()?.joinToString().orEmpty().ifBlank { "未发现" }}")
                     Text("响应：${relationMeta?.responseMessage.orEmpty()}")
