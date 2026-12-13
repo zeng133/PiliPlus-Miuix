@@ -90,8 +90,7 @@ internal fun NativeMineScreen(
                 .orEmpty()
                 .split(",")
                 .mapNotNull { name -> MineSectionKey.values().firstOrNull { it.name == name } }
-                .distinct()
-                .ifEmpty { listOf(MineSectionKey.FAVORITES) },
+                .distinct(),
         )
     }
     val accountRepository = remember { AccountRepository() }
