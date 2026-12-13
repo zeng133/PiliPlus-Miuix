@@ -77,7 +77,8 @@ private sealed interface AppRoute : NavKey {
     data object Root : AppRoute
     data object Search : AppRoute
     data class Video(val aid: Long, val bvid: String) : AppRoute
-    data class Relations(val mid: Long, val fans: Boolean) : AppRoute
+    data class Following(val mid: Long) : AppRoute
+    data class Fans(val mid: Long) : AppRoute
 }
 
 @Composable
@@ -89,7 +90,8 @@ fun PiliPlusMiuixApp() {
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
     val openVideo: (Long, String) -> Unit = { aid, bvid -> backStack.add(AppRoute.Video(aid, bvid)) }
     val openRelations: (Long, Boolean) -> Unit = { mid, fans ->
-        backStack.add(AppRoute.Relations(mid, fans))
+        if (fans) backStack.add(AppRoute.Fans(mid))
+        else backStack.add(AppRoute.Following(mid))
     }
 
     BackHandler(enabled = backStack.lastOrNull() == AppRoute.Root && selectedTab != 0) {
@@ -116,7 +118,8 @@ fun PiliPlusMiuixApp() {
                     val title = when (route) {
                         AppRoute.Search -> "搜索"
                         is AppRoute.Video -> "视频详情"
-                        is AppRoute.Relations -> if (route.fans) "我的粉丝" else "我的关注"
+                        is AppRoute.Following -> "我的关注"
+                        is AppRoute.Fans -> "我的粉丝"
                         else -> when (selectedTab) {
                             0 -> "首页"
                             1 -> "设置"
@@ -207,12 +210,14 @@ fun PiliPlusMiuixApp() {
                             )
                         }
                     }
-                    entry<AppRoute.Relations> { relation ->
+                    entry<AppRoute.Following> { following ->
                         MiuixPageSurface {
-                            NativeMineRelationScreen(
-                                mid = relation.mid,
-                                fans = relation.fans,
-                            )
+                            NativeFollowingScreen(mid = following.mid)
+                        }
+                    }
+                    entry<AppRoute.Fans> { fans ->
+                        MiuixPageSurface {
+                            NativeFansScreen(mid = fans.mid)
                         }
                     }
                 }
