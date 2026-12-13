@@ -43,6 +43,8 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
@@ -58,6 +60,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.VerticalSplit
+import top.yukonga.miuix.kmp.icon.basic.Search
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
@@ -116,7 +119,13 @@ fun PiliPlusMiuixApp() {
                     } else ({ }),
                     actions = {
                         if (route == AppRoute.Root && selectedTab == 0) {
-                            Button(onClick = { backStack.add(AppRoute.Search) }) { Text("搜索") }
+                            IconButton(onClick = { backStack.add(AppRoute.Search) }) {
+                                Icon(
+                                    imageVector = MiuixIcons.Basic.Search,
+                                    contentDescription = "搜索",
+                                    tint = MiuixTheme.colorScheme.onBackground,
+                                )
+                            }
                         }
                     },
                 )
