@@ -16,6 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -45,11 +51,9 @@ import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Search
 import top.yukonga.miuix.kmp.icon.extended.Contacts
@@ -108,71 +112,122 @@ internal fun NativeHomeTopBar(
     }
 }
 
+internal class NativeHomeUiState {
+    var selectedTab by mutableIntStateOf(0)
+    var videos by mutableStateOf<List<PopularVideo>>(emptyList())
+    var page by mutableIntStateOf(-1)
+    var loadedTab by mutableIntStateOf(-1)
+    var loading by mutableStateOf(false)
+    var refreshing by mutableStateOf(false)
+    var canLoadMore by mutableStateOf(true)
+    var error by mutableStateOf<String?>(null)
+}
+
 @Composable
 internal fun NativeHomeScreen(
-    modifier: Modifier = Modifier,
+    homeState: NativeHomeUiState,
     onOpenVideo: (Long, String) -> Unit,
 ) {
     val repository = remember { HomeFeedRepository() }
     val gridState = rememberLazyGridState()
-    val pullState = rememberPullToRefreshState()
-
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var videos by remember { mutableStateOf<List<PopularVideo>>(emptyList()) }
-    var page by remember { mutableIntStateOf(-1) }
-    var loading by remember { mutableStateOf(false) }
-    var refreshing by remember { mutableStateOf(false) }
-    var canLoadMore by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var pullDistance by remember { mutableFloatStateOf(0f) }
+    val refreshThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
 
     suspend fun loadPage(reset: Boolean) {
-        if (loading || (!reset && !canLoadMore)) return
-        loading = true
-        error = null
+        if (homeState.loading || (!reset && !homeState.canLoadMore)) return
+        homeState.loading = true
+        homeState.error = null
         try {
-            val nextPage = if (reset) 0 else page + 1
+            val nextPage = if (reset) 0 else homeState.page + 1
             val result = repository.load(
-                recommendations = selectedTab == 0,
+                recommendations = homeState.selectedTab == 0,
                 page = nextPage,
             )
-            videos = if (reset) result else videos + result
-            page = nextPage
-            canLoadMore = result.isNotEmpty()
+            homeState.videos = if (reset) result else homeState.videos + result
+            homeState.page = nextPage
+            homeState.canLoadMore = result.isNotEmpty()
         } catch (cancelled: CancellationException) {
-            // Leaving the page cancels its LaunchedEffect; this is not a feed error.
+            // Screen navigation cancels this request; cancellation is not a feed error.
             throw cancelled
         } catch (exception: Exception) {
-            error = exception.message ?: "首页内容加载失败"
+            homeState.error = exception.message ?: "首页内容加载失败"
         } finally {
-            loading = false
-            refreshing = false
+            homeState.loading = false
+            homeState.refreshing = false
         }
     }
 
-    LaunchedEffect(selectedTab) {
-        videos = emptyList()
-        page = -1
-        canLoadMore = true
-        error = null
-        loadPage(reset = true)
+    val refreshConnection = remember(gridState, homeState, refreshThreshold) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (available.y < 0f && pullDistance > 0f) {
+                    val consumed = minOf(-available.y, pullDistance)
+                    pullDistance -= consumed
+                    return Offset(0f, -consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (
+                    available.y > 0f &&
+                    gridState.firstVisibleItemIndex == 0 &&
+                    gridState.firstVisibleItemScrollOffset == 0 &&
+                    !homeState.refreshing
+                ) {
+                    pullDistance = (pullDistance + available.y).coerceAtMost(refreshThreshold * 1.5f)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val shouldRefresh = pullDistance >= refreshThreshold
+                pullDistance = 0f
+                if (shouldRefresh && !homeState.refreshing && !homeState.loading) {
+                    homeState.refreshing = true
+                }
+                return Velocity.Zero
+            }
+        }
     }
 
-    LaunchedEffect(refreshing) {
-        if (refreshing) {
+    LaunchedEffect(homeState.selectedTab) {
+        val tabChanged = homeState.loadedTab != homeState.selectedTab
+        if (tabChanged) {
+            homeState.videos = emptyList()
+            homeState.page = -1
+            homeState.canLoadMore = true
+            homeState.error = null
+            homeState.loadedTab = homeState.selectedTab
+        }
+        if (tabChanged || (homeState.videos.isEmpty() && homeState.error == null && !homeState.loading)) {
             loadPage(reset = true)
-            refreshing = false
         }
     }
 
-    LaunchedEffect(gridState, selectedTab) {
+    LaunchedEffect(homeState.refreshing) {
+        if (homeState.refreshing) {
+            loadPage(reset = true)
+        }
+    }
+
+    LaunchedEffect(gridState, homeState.selectedTab) {
         snapshotFlow {
             gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
         }.collect { lastVisible ->
             if (
-                videos.isNotEmpty() &&
-                lastVisible >= videos.size - 4 &&
-                !loading &&
-                canLoadMore
+                homeState.videos.isNotEmpty() &&
+                lastVisible >= homeState.videos.size - 4 &&
+                !homeState.loading &&
+                homeState.canLoadMore
             ) {
                 loadPage(reset = false)
             }
@@ -180,13 +235,13 @@ internal fun NativeHomeScreen(
     }
 
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         TabRow(
             tabs = listOf("推荐", "热门"),
-            selectedTabIndex = selectedTab,
-            onTabSelected = { selectedTab = it },
+            selectedTabIndex = homeState.selectedTab,
+            onTabSelected = { homeState.selectedTab = it },
             modifier = Modifier.fillMaxWidth(),
             colors = TabRowDefaults.tabRowColors(
                 backgroundColor = MiuixTheme.colorScheme.surface,
@@ -196,68 +251,73 @@ internal fun NativeHomeScreen(
             ),
         )
 
-        PullToRefresh(
-            isRefreshing = refreshing,
-            onRefresh = { refreshing = true },
-            modifier = Modifier.fillMaxSize(),
-            pullToRefreshState = pullState,
-        ) {
-            when {
-                videos.isEmpty() && loading -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("正在加载首页内容…", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    }
+        if (homeState.refreshing || pullDistance > 0f) {
+            Text(
+                when {
+                    homeState.refreshing -> "正在刷新…"
+                    pullDistance >= refreshThreshold -> "松开刷新"
+                    else -> "下拉刷新"
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.body2,
+            )
+        }
+
+        when {
+            homeState.videos.isEmpty() && homeState.loading -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("正在加载首页内容…", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
-                videos.isEmpty() && error != null -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text("加载失败：${error.orEmpty()}", color = MiuixTheme.colorScheme.error)
-                        Text(
-                            "下拉页面可重试",
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            style = MiuixTheme.textStyles.body2,
-                        )
-                    }
+            }
+            homeState.videos.isEmpty() && homeState.error != null -> {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("加载失败：${homeState.error.orEmpty()}", color = MiuixTheme.colorScheme.error)
+                    top.yukonga.miuix.kmp.basic.Button(
+                        onClick = { homeState.refreshing = true },
+                    ) { Text("重新加载") }
                 }
-                videos.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("暂无内容", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    }
+            }
+            homeState.videos.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("暂无内容", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
-                else -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        state = gridState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 110.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(videos, key = { "${it.aid}-${it.bvid}" }) { video ->
-                            HomeVideoCard(video = video, onClick = { onOpenVideo(video.aid, video.bvid) })
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize().nestedScroll(refreshConnection),
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 110.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(homeState.videos, key = { "${it.aid}-${it.bvid}" }) { video ->
+                        HomeVideoCard(video = video, onClick = { onOpenVideo(video.aid, video.bvid) })
+                    }
+                    if (homeState.loading) {
+                        item {
+                            Text(
+                                "正在加载更多…",
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
                         }
-                        if (loading) {
-                            item {
-                                Text(
-                                    "正在加载更多…",
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
-                        if (error != null) {
-                            item {
-                                Text(
-                                    "加载更多失败：${error.orEmpty()}",
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.error,
-                                )
-                            }
+                    }
+                    if (homeState.error != null) {
+                        item {
+                            Text(
+                                "加载更多失败：${homeState.error.orEmpty()}",
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
