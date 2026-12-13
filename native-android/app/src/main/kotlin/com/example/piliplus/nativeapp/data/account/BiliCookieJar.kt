@@ -8,6 +8,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 
+private const val PILIPLUS_AURORA_KEY = "ad1va46a7lza"
+
 /**
  * Persistent Bilibili cookie jar. Cookie values are encrypted at rest by Keystore.
  */
@@ -127,7 +129,7 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
             cookies.values.firstOrNull { it.name == "DedeUserID" }?.value
         }.orEmpty().ifBlank { mid.toString() }
         val auroraEid = accountMid.toByteArray(Charsets.US_ASCII).mapIndexed { index, byte ->
-            (byte.toInt() xor AURORA_KEY[index % AURORA_KEY.length].code).toByte()
+            (byte.toInt() xor PILIPLUS_AURORA_KEY[index % PILIPLUS_AURORA_KEY.length].code).toByte()
         }.toByteArray().let { bytes ->
             android.util.Base64.encodeToString(
                 bytes,
