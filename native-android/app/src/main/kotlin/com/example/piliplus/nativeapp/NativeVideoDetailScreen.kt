@@ -208,6 +208,7 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        Spacer(modifier = Modifier.weight(1f))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -222,15 +223,9 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                                 enabled = detail?.parts?.size?.let { it > 1 } == true,
                             ) { Text("上一P") }
                             Button(onClick = {
-                                exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
-                            }) { Text("↶ 10秒") }
-                            Button(onClick = {
                                 if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                                 controlsVisible = true
                             }) { Text(if (isPlaying) "暂停" else "播放") }
-                            Button(onClick = {
-                                exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L)
-                            }) { Text("10秒 ↷") }
                             Button(
                                 onClick = {
                                     val parts = detail?.parts.orEmpty()
