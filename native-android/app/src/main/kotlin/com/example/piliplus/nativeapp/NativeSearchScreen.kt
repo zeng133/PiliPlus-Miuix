@@ -99,44 +99,6 @@ internal fun NativeSearchScreen(onBack: () -> Unit, onOpenVideo: (Long, String) 
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Original PiliPlus search app bar: back arrow, expanding search field, clear and submit actions.
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            BackNavigationIcon(onClick = onBack)
-            TextField(
-                value = keyword,
-                onValueChange = {
-                    keyword = it
-                    results = null
-                    userResults = null
-                    error = null
-                },
-                modifier = Modifier.weight(1f),
-                label = "搜索",
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-            )
-            IconButton(
-                onClick = {
-                    if (keyword.isNotEmpty()) {
-                        keyword = ""
-                        results = null
-                        userResults = null
-                        suggestions = emptyList()
-                        error = null
-                    } else onBack()
-                },
-            ) {
-                Icon(painter = painterResource(R.drawable.ic_search_clear), contentDescription = "清空", modifier = Modifier.size(22.dp), tint = MiuixTheme.colorScheme.onBackground)
-            }
-            IconButton(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) {
-                Icon(painter = painterResource(R.drawable.ic_search_search), contentDescription = "搜索", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.primary)
-            }
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
