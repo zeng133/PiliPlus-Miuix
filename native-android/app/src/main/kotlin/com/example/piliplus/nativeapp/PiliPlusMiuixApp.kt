@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -537,13 +538,13 @@ private fun NativeAccountSection(active: Boolean, onOpenRelation: (Long, Boolean
                 ) { Text("退出登录") }
             } else {
                 Text("选择登录方式", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("password" to "密码", "sms" to "短信", "qr" to "扫码", "cookie" to "Cookie").forEach { (key, label) ->
-                        Button(onClick = { loginMethod = key }, modifier = Modifier.weight(1f)) {
-                            Text(if (loginMethod == key) "✓ $label" else label)
-                        }
-                    }
-                }
+                val loginMethods = listOf("password" to "密码", "sms" to "短信", "qr" to "扫码", "cookie" to "Cookie")
+                TabRow(
+                    tabs = loginMethods.map { it.second },
+                    selectedTabIndex = loginMethods.indexOfFirst { it.first == loginMethod }.coerceAtLeast(0),
+                    onTabSelected = { index -> loginMethod = loginMethods[index].first },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 when (loginMethod) {
                     "qr" -> NativeQrLoginScreen(
                         onBack = { loginMethod = "password" },
