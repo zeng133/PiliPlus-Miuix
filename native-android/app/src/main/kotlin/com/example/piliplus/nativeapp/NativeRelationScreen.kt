@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.piliplus.nativeapp.data.repository.AccountRepository
 import com.example.piliplus.nativeapp.data.repository.BiliRelationUser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
@@ -95,6 +96,8 @@ private fun NativeRelationListScreen(
             users = if (reset) result.items else users + result.items
             total = result.total
             page = nextPage
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (exception: Exception) {
             error = exception.message ?: "列表加载失败"
         } finally {
@@ -108,6 +111,7 @@ private fun NativeRelationListScreen(
         page = 0
         total = 0
         gridState.scrollToItem(0)
+        listState.scrollToItem(0)
         loadPage(reset = true)
     }
 
