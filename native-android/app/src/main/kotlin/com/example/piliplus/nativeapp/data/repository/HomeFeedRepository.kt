@@ -51,16 +51,25 @@ class HomeFeedRepository {
                     root.optString("message").ifBlank { "推荐接口错误：$code" },
                 )
             }
-            val list = root.optJSONObject("data")?.optJSONArray("item")
-                ?: return@withContext emptyList()
+            val data = root.optJSONObject("data")
+                ?: throw IllegalStateException("推荐接口响应缺少 data 字段")
+            val list = data.optJSONArray("item") ?: data.optJSONArray("items")
+                ?: throw IllegalStateException(
+                    "推荐接口响应缺少 item 列表，实际字段：" +
+                        data.keys().asSequence().toList().joinToString(),
+                )
+            if (list.length() == 0) {
+                throw IllegalStateException("Bilibili 推荐接口返回 0 条内容，请检查账号状态或 WBI 请求限制")
+            }
 
-            buildList {
+            val result = buildList {
                 for (index in 0 until list.length()) {
                     val item = list.optJSONObject(index) ?: continue
-                    val aid = item.optLong("aid")
-                    if (aid <= 0L) continue
                     val goto = item.optString("goto")
-                    if (goto.isNotBlank() && goto != "av") continue
+                    if (goto != "av") continue
+                    // Original PiliPlus reads the video ID from the id field.
+                    val aid = item.optLong("id", item.optLong("aid"))
+                    if (aid <= 0L) continue
                     val owner = item.optJSONObject("owner")
                     val stat = item.optJSONObject("stat")
                     val rawCover = item.optString("pic")
@@ -81,16 +90,33 @@ class HomeFeedRepository {
                     )
                 }
             }
+            if (result.isEmpty()) {
+                val first = list.optJSONObject(0)
+                throw IllegalStateException(
+                    "推荐接口返回 " + list.length() + " 条记录，但没有解析出视频；首条 goto=" +
+                        first?.optString("goto") + "，id=" + first?.optString("id"),
+                )
+            }
+            result
         }
 
     private fun getMixinKey(): String {
         val nav = JSONObject(BiliApiClient.get("https://api.bilibili.com/x/web-interface/nav"))
+        val code = nav.optInt("code", -1)
+        if (code != 0) {
+            throw IllegalStateException(
+                nav.optString("message").ifBlank { "获取 WBI 密钥失败：" + code },
+            )
+        }
         val wbi = nav.optJSONObject("data")?.optJSONObject("wbi_img")
             ?: throw IllegalStateException("无法获取推荐接口签名密钥")
-        val img = wbi.optString("img_url").substringAfterLast('/').substringBeforeLast('.')
-        val sub = wbi.optString("sub_url").substringAfterLast('/').substringBeforeLast('.')
-        val origin = img + sub
-        if (origin.length < 64) throw IllegalStateException("推荐接口签名密钥无效")
+        fun keyFromUrl(url: String): String =
+            url.substringBefore('?').substringAfterLast('/').substringBeforeLast('.')
+
+        val origin = keyFromUrl(wbi.optString("img_url")) + keyFromUrl(wbi.optString("sub_url"))
+        if (origin.length < 64) {
+            throw IllegalStateException("WBI 密钥长度无效（" + origin.length + "）")
+        }
         return MIXIN_KEY_TABLE.joinToString("") { index -> origin[index].toString() }
     }
 
