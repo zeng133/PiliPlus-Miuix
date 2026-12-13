@@ -71,7 +71,11 @@ class HomeFeedRepository {
                             owner = owner?.optString("name").orEmpty(),
                             playCount = stat?.optLong("view") ?: 0L,
                             durationSeconds = item.optInt("duration"),
-                            cover = if (rawCover.startsWith("//")) "https:$rawCover" else rawCover,
+                            cover = when {
+                                rawCover.startsWith("//") -> "https:$rawCover"
+                                rawCover.startsWith("http://") -> rawCover.replaceFirst("http://", "https://")
+                                else -> rawCover
+                            },
                             bvid = item.optString("bvid"),
                         ),
                     )
