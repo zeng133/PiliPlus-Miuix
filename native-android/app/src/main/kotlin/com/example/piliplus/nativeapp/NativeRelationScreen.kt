@@ -58,6 +58,7 @@ internal fun NativeMineRelationScreen(
     var page by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
     var order by remember { mutableStateOf("desc") }
+    var retryCounter by remember { mutableIntStateOf(0) }
 
     suspend fun loadPage(reset: Boolean) {
         if (loading || loadingMore) return
@@ -84,7 +85,7 @@ internal fun NativeMineRelationScreen(
         }
     }
 
-    LaunchedEffect(mid, fans, order) {
+    LaunchedEffect(mid, fans, order, retryCounter) {
         users = emptyList()
         page = 0
         total = 0
@@ -141,7 +142,7 @@ internal fun NativeMineRelationScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(error.orEmpty(), color = MiuixTheme.colorScheme.error)
-                    Button(onClick = { /* retry is triggered by changing the key below */ order = order }) {
+                    Button(onClick = { retryCounter++ }) {
                         Text("重新加载")
                     }
                 }
