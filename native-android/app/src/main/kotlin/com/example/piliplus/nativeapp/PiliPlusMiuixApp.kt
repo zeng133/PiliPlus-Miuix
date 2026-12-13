@@ -308,8 +308,7 @@ private fun NativeSettingsScreen(
                 .orEmpty()
                 .split(",")
                 .mapNotNull { name -> com.example.piliplus.nativeapp.data.repository.MineSectionKey.values().firstOrNull { it.name == name } }
-                .distinct()
-                .ifEmpty { listOf(com.example.piliplus.nativeapp.data.repository.MineSectionKey.FAVORITES) },
+                .distinct(),
         )
     }
 
@@ -355,8 +354,6 @@ private fun NativeSettingsScreen(
                                     visibleMineSections.filterNot { it == section }
                                 } else {
                                     visibleMineSections + section
-                                }.ifEmpty {
-                                    listOf(com.example.piliplus.nativeapp.data.repository.MineSectionKey.FAVORITES)
                                 }
                                 visibleMineSections = next
                                 minePreferences.edit()
