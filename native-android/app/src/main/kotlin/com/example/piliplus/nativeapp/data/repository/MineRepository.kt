@@ -55,7 +55,7 @@ class MineRepository {
                 val attr = item.optInt("attr", -1)
                 val visibility = when {
                     attr < 0 -> ""
-                    attr and 1 == 0 -> "公开"
+                    (attr and 1) == 0 -> "公开"
                     else -> "私有"
                 }
                 add(
