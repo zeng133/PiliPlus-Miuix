@@ -1,6 +1,7 @@
 package com.example.piliplus.nativeapp.data.account
 
 import okhttp3.Cookie
+import java.util.UUID
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -17,6 +18,7 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
 
     init {
         restore()
+        ensureBuvid3()
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -153,6 +155,22 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
     fun clear() = synchronized(lock) {
         cookies.clear()
         store.clear()
+    }
+
+    /** PiliPlus adds buvid3 to every logged-in account cookie jar. */
+    private fun ensureBuvid3() = synchronized(lock) {
+        if (cookies.values.none { it.name == "buvid3" }) {
+            val suffix = (0 until 100000).random().toString().padStart(5, '0')
+            val value = UUID.randomUUID().toString().replace("-", "").uppercase() + suffix + "infoc"
+            val cookie = Cookie.Builder()
+                .name("buvid3")
+                .value(value)
+                .domain("bilibili.com")
+                .path("/")
+                .build()
+            cookies[key(cookie)] = cookie
+            persist()
+        }
     }
 
     private fun restore() {
