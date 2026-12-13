@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.Icon
@@ -53,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.ui.state.ToggleableState
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -296,6 +298,21 @@ private fun NativeSettingsScreen(
     darkMode: Boolean,
     onDarkModeChanged: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
+    val minePreferences = remember {
+        context.getSharedPreferences("native_mine", Context.MODE_PRIVATE)
+    }
+    var visibleMineSections by remember {
+        mutableStateOf(
+            minePreferences.getString("sections", "FAVORITES")
+                .orEmpty()
+                .split(",")
+                .mapNotNull { name -> com.example.piliplus.nativeapp.data.repository.MineSectionKey.values().firstOrNull { it.name == name } }
+                .distinct()
+                .ifEmpty { listOf(com.example.piliplus.nativeapp.data.repository.MineSectionKey.FAVORITES) },
+        )
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -317,6 +334,67 @@ private fun NativeSettingsScreen(
                 ) {
                     Text(if (darkMode) "切换到浅色模式" else "切换到深色模式")
                 }
+            }
+        }
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("我的页卡片", style = MiuixTheme.textStyles.title3)
+                Text(
+                    "选择要在「我的」页面展示的预览区，默认只显示我的收藏。",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                com.example.piliplus.nativeapp.data.repository.MineSectionKey.values().forEach { section ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable {
+                                val next = if (section in visibleMineSections) {
+                                    visibleMineSections.filterNot { it == section }
+                                } else {
+                                    visibleMineSections + section
+                                }.ifEmpty {
+                                    listOf(com.example.piliplus.nativeapp.data.repository.MineSectionKey.FAVORITES)
+                                }
+                                visibleMineSections = next
+                                minePreferences.edit()
+                                    .putString("sections", next.joinToString(",") { it.name })
+                                    .apply()
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(section.title, modifier = Modifier.weight(1f))
+                        Checkbox(
+                            state = if (section in visibleMineSections) ToggleableState.On else ToggleableState.Off,
+                            onClick = {
+                                val next = if (section in visibleMineSections) {
+                                    visibleMineSections.filterNot { it == section }
+                                } else {
+                                    visibleMineSections + section
+                                }.ifEmpty {
+                                    listOf(com.example.piliplus.nativeapp.data.repository.MineSectionKey.FAVORITES)
+                                }
+                                visibleMineSections = next
+                                minePreferences.edit()
+                                    .putString("sections", next.joinToString(",") { it.name })
+                                    .apply()
+                            },
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        visibleMineSections = listOf(
+                            com.example.piliplus.nativeapp.data.repository.MineSectionKey.FAVORITES,
+                        )
+                        minePreferences.edit().putString("sections", "FAVORITES").apply()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("恢复原版默认布局") }
             }
         }
         Card(modifier = Modifier.fillMaxWidth()) {
