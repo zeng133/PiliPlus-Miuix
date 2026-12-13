@@ -110,7 +110,7 @@ class AccountRepository {
         val root = JSONObject(
             BiliApiClient.get(
                 url,
-                referer = "https://space.bilibili.com/$mid",
+                referer = "https://www.bilibili.com",
                 extraHeaders = accountHeaders,
             ),
         )
