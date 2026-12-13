@@ -195,19 +195,22 @@ private fun NativeRelationListScreen(
         generation = requestGeneration
         activeJob?.cancel()
         activeJob = null
-        listState.scrollToItem(0)
-        gridState.scrollToItem(0)
-        users = emptyList()
-        page = 0
-        total = 0
-        hasMore = true
-        loading = true
-        loadingMore = false
-        error = null
 
+        // The list/grid is not composed while the loading placeholder is shown.
+        // Calling scrollToItem() on either uncomposed lazy state here can suspend
+        // before the request starts, leaving the screen stuck in "正在加载…".
+        // A fresh/empty list does not need an explicit scroll to its first item.
         val startedAt = SystemClock.elapsedRealtime()
-        Log.d("NativeRelation", "first start type=${if (fans) "fans" else "following"} mid=$mid orderType=${if (fans) "attention" else orderType} tagId=$selectedTagId gen=$requestGeneration refresh=$refreshNonce")
         try {
+            users = emptyList()
+            page = 0
+            total = 0
+            hasMore = true
+            loading = true
+            loadingMore = false
+            error = null
+
+            Log.d("NativeRelation", "first start type=${if (fans) "fans" else "following"} mid=$mid orderType=${if (fans) "attention" else orderType} tagId=$selectedTagId gen=$requestGeneration refresh=$refreshNonce")
             val result = withContext(Dispatchers.IO) {
                 repository.loadRelations(mid, fans, 1, RELATION_PAGE_SIZE,
                     if (fans) "attention" else orderType, selectedTagId)
