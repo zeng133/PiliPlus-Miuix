@@ -211,20 +211,6 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            BackNavigationIcon(onClick = onBack)
-                            Text(
-                                detail?.title.orEmpty().ifBlank { "视频播放" },
-                                color = Color.White,
-                                style = MiuixTheme.textStyles.body1,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             Button(
