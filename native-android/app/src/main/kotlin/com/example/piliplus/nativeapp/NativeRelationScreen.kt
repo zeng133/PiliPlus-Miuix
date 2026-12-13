@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as columnItems
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,8 +38,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -78,7 +77,6 @@ private fun NativeRelationListScreen(
     var relationMeta by remember { mutableStateOf<com.example.piliplus.nativeapp.data.repository.BiliRelationPage?>(null) }
     var retryCounter by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
-    val pullState = rememberPullToRefreshState()
 
     suspend fun loadPage(reset: Boolean) {
         if (loading || loadingMore) return
@@ -153,24 +151,24 @@ private fun NativeRelationListScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (!fans && isOwner) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-            ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!fans && isOwner) {
                 Button(onClick = { order = if (order.isBlank()) "attention" else "" }) {
                     Text(if (order.isBlank()) "最近关注" else "最常访问")
                 }
             }
+            Spacer(Modifier.weight(1f))
+            Button(
+                onClick = { refreshing = true },
+                enabled = !loading && !loadingMore,
+            ) {
+                Text(if (refreshing) "刷新中…" else "刷新")
+            }
         }
 
-        PullToRefresh(
-            isRefreshing = refreshing,
-            onRefresh = { refreshing = true },
-            modifier = Modifier.fillMaxSize(),
-            pullToRefreshState = pullState,
-        ) {
         when {
             users.isEmpty() && loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -268,7 +266,6 @@ private fun NativeRelationListScreen(
                     }
                 }
             }
-        }
         }
     }
 }
