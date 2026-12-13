@@ -87,6 +87,7 @@ fun PiliPlusMiuixApp() {
     val appearancePrefs = remember { context.getSharedPreferences("native_appearance", Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
     val backStack = remember { navBackStackOf(AppRoute.Root) }
+    val homeUiState = remember { NativeHomeUiState() }
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
     val openVideo: (Long, String) -> Unit = { aid, bvid -> backStack.add(AppRoute.Video(aid, bvid)) }
     val openRelations: (Long, Boolean) -> Unit = { mid, fans ->
@@ -169,16 +170,14 @@ fun PiliPlusMiuixApp() {
                     entry<AppRoute.Root> {
                         MiuixPageSurface {
                             Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
-                                // Keep the home screen composed while switching bottom tabs.
-                                // Miuix pull-to-refresh owns an animation scope; disposing the
-                                // screen mid-gesture otherwise surfaces a cancelled-scope error.
-                                NativeHomeScreen(
-                                    modifier = Modifier.fillMaxSize()
-                                        .then(if (selectedTab == 0) Modifier else Modifier.size(0.dp)),
-                                    onOpenVideo = openVideo,
-                                )
+                                // Exactly one bottom-tab page is composed at a time.
+                                // Home feed data lives above the tab content, so switching
+                                // to Mine cannot leave a full-size home layer underneath it.
                                 when (selectedTab) {
-                                    0 -> Unit
+                                    0 -> NativeHomeScreen(
+                                        homeState = homeUiState,
+                                        onOpenVideo = openVideo,
+                                    )
                                     1 -> NativeSettingsScreen(
                                         darkMode = darkMode,
                                         onDarkModeChanged = {
