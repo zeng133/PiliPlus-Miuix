@@ -97,15 +97,21 @@ class AccountRepository {
         pageSize: Int = 20,
         orderType: String = "",
     ): BiliRelationPage = withContext(Dispatchers.IO) {
-        val endpoint = if (fans) "followers" else "followings"
+        // PiliPlus uses /x/relation/fans (not /followers) for the fans page.
+        val endpoint = if (fans) "fans" else "followings"
         val actualOrderType = if (fans) "attention" else orderType
         val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=$page&ps=$pageSize&order=desc&order_type=$actualOrderType"
         val root = JSONObject(BiliApiClient.get(url))
-        if (root.optInt("code", -1) != 0) {
-            throw IllegalStateException(root.optString("message").ifBlank { "列表加载失败" })
+        val code = root.optInt("code", -1)
+        if (code != 0) {
+            throw IllegalStateException(
+                root.optString("message").ifBlank { "列表加载失败（接口代码：$code）" },
+            )
         }
-        val data = root.optJSONObject("data") ?: JSONObject()
-        val list = data.optJSONArray("list") ?: org.json.JSONArray()
+        val data = root.optJSONObject("data")
+            ?: throw IllegalStateException("关系接口没有返回 data：${root.optString("message")}")
+        val list = data.optJSONArray("list")
+            ?: throw IllegalStateException("关系接口没有返回 list，可能是接口权限或响应格式发生变化")
         val users = buildList {
             for (index in 0 until list.length()) {
                 val item = list.optJSONObject(index) ?: continue
@@ -122,9 +128,16 @@ class AccountRepository {
                 )
             }
         }
+        val total = data.optInt("total", users.size)
+        if (list.length() > 0 && users.isEmpty()) {
+            throw IllegalStateException("接口返回了 ${list.length()} 条记录，但无法解析用户 UID")
+        }
+        if (list.length() == 0 && total > 0) {
+            throw IllegalStateException("Bilibili 报告有 ${total} 个用户，但当前页列表为空；可能触发访问限制")
+        }
         BiliRelationPage(
             items = users,
-            total = data.optInt("total", users.size),
+            total = total,
         )
     }
 
