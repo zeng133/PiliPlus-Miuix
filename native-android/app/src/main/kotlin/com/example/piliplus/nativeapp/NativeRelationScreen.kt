@@ -33,6 +33,8 @@ import com.example.piliplus.nativeapp.data.repository.BiliRelationUser
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -59,6 +61,8 @@ internal fun NativeMineRelationScreen(
     var total by remember { mutableIntStateOf(0) }
     var order by remember { mutableStateOf("desc") }
     var retryCounter by remember { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
+    val pullState = rememberPullToRefreshState()
 
     suspend fun loadPage(reset: Boolean) {
         if (loading || loadingMore) return
@@ -91,6 +95,13 @@ internal fun NativeMineRelationScreen(
         total = 0
         gridState.scrollToItem(0)
         loadPage(reset = true)
+    }
+
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            loadPage(reset = true)
+            refreshing = false
+        }
     }
 
     LaunchedEffect(gridState, mid, fans, order) {
@@ -129,6 +140,12 @@ internal fun NativeMineRelationScreen(
             }
         }
 
+        PullToRefresh(
+            isRefreshing = refreshing,
+            onRefresh = { refreshing = true },
+            modifier = Modifier.fillMaxSize(),
+            pullToRefreshState = pullState,
+        ) {
         when {
             users.isEmpty() && loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -184,6 +201,7 @@ internal fun NativeMineRelationScreen(
                     }
                 }
             }
+        }
         }
     }
 }
