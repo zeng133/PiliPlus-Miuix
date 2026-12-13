@@ -101,7 +101,12 @@ class AccountRepository {
         val endpoint = if (fans) "fans" else "followings"
         val actualOrderType = if (fans) "attention" else orderType
         val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=$page&ps=$pageSize&order=desc&order_type=$actualOrderType"
-        val root = JSONObject(BiliApiClient.get(url))
+        val root = JSONObject(
+            BiliApiClient.get(
+                url,
+                referer = "https://space.bilibili.com/$mid",
+            ),
+        )
         val code = root.optInt("code", -1)
         if (code != 0) {
             throw IllegalStateException(
