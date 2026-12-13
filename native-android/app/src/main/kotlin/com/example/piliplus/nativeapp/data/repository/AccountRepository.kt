@@ -17,6 +17,9 @@ data class BiliRelationUser(
 data class BiliRelationPage(
     val items: List<BiliRelationUser>,
     val total: Int,
+    val endpoint: String,
+    val responseMessage: String,
+    val cookieNames: Set<String>,
 )
 
 data class BiliUser(
@@ -101,10 +104,14 @@ class AccountRepository {
         val endpoint = if (fans) "fans" else "followings"
         val actualOrderType = if (fans) "attention" else orderType
         val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=$page&ps=$pageSize&order=desc&order_type=$actualOrderType"
+        val cookieJar = BiliAccountManager.cookieJar
+        val cookieNames = cookieJar.cookieNamesForBilibili()
+        val accountHeaders = cookieJar.piliPlusAccountHeaders(mid)
         val root = JSONObject(
             BiliApiClient.get(
                 url,
                 referer = "https://space.bilibili.com/$mid",
+                extraHeaders = accountHeaders,
             ),
         )
         val code = root.optInt("code", -1)
@@ -143,6 +150,9 @@ class AccountRepository {
         BiliRelationPage(
             items = users,
             total = total,
+            endpoint = "/x/relation/$endpoint",
+            responseMessage = root.optString("message", ""),
+            cookieNames = cookieNames,
         )
     }
 
