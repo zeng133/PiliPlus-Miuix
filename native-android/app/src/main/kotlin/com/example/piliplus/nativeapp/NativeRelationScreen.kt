@@ -74,6 +74,7 @@ private fun NativeRelationListScreen(
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
     var requestInProgress by remember { mutableStateOf(false) }
+    var activeRequestId by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
@@ -85,7 +86,6 @@ private fun NativeRelationListScreen(
     }
     var selectedTagIndex by remember { mutableIntStateOf(0) }
     var tagsLoading by remember { mutableStateOf(false) }
-    var tagsLoaded by remember { mutableStateOf(false) }
     var tagsError by remember { mutableStateOf<String?>(null) }
     val selectedTagId = if (!fans && isOwner) {
         followingTags.getOrNull(selectedTagIndex)?.tagId
@@ -93,13 +93,18 @@ private fun NativeRelationListScreen(
         null
     }
     var retryCounter by remember { mutableIntStateOf(0) }
-    var refreshing by remember { mutableStateOf(false) }
 
     suspend fun loadPage(reset: Boolean) {
-        if (requestInProgress) return
-        if (!reset && !hasMore) return
+        if (!reset && (requestInProgress || !hasMore)) return
+        val requestId = activeRequestId + 1
+        activeRequestId = requestId
         requestInProgress = true
-        if (reset) loading = true else loadingMore = true
+        if (reset) {
+            loading = true
+            loadingMore = false
+        } else {
+            loadingMore = true
+        }
         error = null
         try {
             val nextPage = if (reset) 1 else page + 1
@@ -111,28 +116,33 @@ private fun NativeRelationListScreen(
                 orderType = order,
                 tagId = selectedTagId,
             )
-            users = if (reset) result.items else users + result.items
-            total = result.total
-            page = nextPage
-            hasMore = when {
-                result.items.isEmpty() -> false
-                result.total > 0 -> users.size < result.total
-                else -> result.items.size >= 20
+            if (requestId == activeRequestId) {
+                users = if (reset) result.items else users + result.items
+                total = result.total
+                page = nextPage
+                hasMore = when {
+                    result.items.isEmpty() -> false
+                    result.total > 0 -> users.size < result.total
+                    else -> result.items.size >= 20
+                }
+                relationMeta = result
             }
-            relationMeta = result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
-            error = exception.message ?: "列表加载失败"
+            if (requestId == activeRequestId) {
+                error = exception.message ?: "列表加载失败"
+            }
         } finally {
-            loading = false
-            loadingMore = false
-            requestInProgress = false
+            if (requestId == activeRequestId) {
+                loading = false
+                loadingMore = false
+                requestInProgress = false
+            }
         }
     }
 
     LaunchedEffect(mid, fans, isOwner) {
-        tagsLoaded = false
         if (!fans && isOwner) {
             tagsLoading = true
             tagsError = null
@@ -150,13 +160,9 @@ private fun NativeRelationListScreen(
                 tagsLoading = false
             }
         }
-        // On the owner's Follow page, fetch the group metadata first. The
-        // initial followings request used to race this request on page entry.
-        tagsLoaded = true
     }
 
-    LaunchedEffect(mid, fans, isOwner, order, selectedTagId, retryCounter, tagsLoaded) {
-        if (!fans && isOwner && !tagsLoaded) return@LaunchedEffect
+    LaunchedEffect(mid, fans, isOwner, order, selectedTagId, retryCounter) {
         users = emptyList()
         page = 0
         total = 0
@@ -165,13 +171,6 @@ private fun NativeRelationListScreen(
         gridState.scrollToItem(0)
         listState.scrollToItem(0)
         loadPage(reset = true)
-    }
-
-    LaunchedEffect(refreshing) {
-        if (refreshing) {
-            loadPage(reset = true)
-            refreshing = false
-        }
     }
 
     LaunchedEffect(gridState, listState, mid, fans, order, selectedTagId) {
@@ -237,15 +236,15 @@ private fun NativeRelationListScreen(
             }
             Spacer(Modifier.weight(1f))
             Button(
-                onClick = { refreshing = true },
-                enabled = !loading && !loadingMore && tagsLoaded,
+                onClick = { retryCounter++ },
+                enabled = true,
             ) {
-                Text(if (refreshing) "刷新中…" else "刷新")
+                Text(if (loading) "重新加载" else "刷新")
             }
         }
 
         when {
-            users.isEmpty() && (loading || (!fans && isOwner && !tagsLoaded)) -> {
+            users.isEmpty() && loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("正在加载…", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
