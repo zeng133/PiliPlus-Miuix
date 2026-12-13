@@ -75,6 +75,7 @@ private fun NativeRelationListScreen(
     var page by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
     var order by remember { mutableStateOf("") }
+    var relationMeta by remember { mutableStateOf<com.example.piliplus.nativeapp.data.repository.BiliRelationPage?>(null) }
     var retryCounter by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     val pullState = rememberPullToRefreshState()
@@ -96,6 +97,7 @@ private fun NativeRelationListScreen(
             users = if (reset) result.items else users + result.items
             total = result.total
             page = nextPage
+            relationMeta = result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
@@ -110,6 +112,7 @@ private fun NativeRelationListScreen(
         users = emptyList()
         page = 0
         total = 0
+        relationMeta = null
         gridState.scrollToItem(0)
         listState.scrollToItem(0)
         loadPage(reset = true)
@@ -187,8 +190,19 @@ private fun NativeRelationListScreen(
                 }
             }
             users.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("暂无数据", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("接口返回 0 条记录", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Text("接口：${relationMeta?.endpoint ?: if (fans) "/x/relation/fans" else "/x/relation/followings"}")
+                    Text("UID：$mid")
+                    Text("本机 Cookie：${relationMeta?.cookieNames?.sorted()?.joinToString().orEmpty().ifBlank { "未发现" }}")
+                    Text("响应：${relationMeta?.responseMessage.orEmpty()}")
+                    Button(onClick = { retryCounter++ }) {
+                        Text("重新加载")
+                    }
                 }
             }
             else -> {
