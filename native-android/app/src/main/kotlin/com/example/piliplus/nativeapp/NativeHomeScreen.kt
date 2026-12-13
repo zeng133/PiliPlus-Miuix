@@ -16,12 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -57,6 +51,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Search
 import top.yukonga.miuix.kmp.icon.extended.Contacts
+import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -130,8 +125,6 @@ internal fun NativeHomeScreen(
 ) {
     val repository = remember { HomeFeedRepository() }
     val gridState = rememberLazyGridState()
-    var pullDistance by remember { mutableFloatStateOf(0f) }
-    val refreshThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
 
     suspend fun loadPage(reset: Boolean) {
         if (homeState.loading) {
@@ -161,47 +154,6 @@ internal fun NativeHomeScreen(
         }
     }
 
-    val refreshConnection = remember(gridState, homeState, refreshThreshold) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (available.y < 0f && pullDistance > 0f) {
-                    val consumed = minOf(-available.y, pullDistance)
-                    pullDistance -= consumed
-                    return Offset(0f, -consumed)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (
-                    available.y > 0f &&
-                    gridState.firstVisibleItemIndex == 0 &&
-                    gridState.firstVisibleItemScrollOffset == 0 &&
-                    !homeState.refreshing
-                ) {
-                    pullDistance = (pullDistance + available.y).coerceAtMost(refreshThreshold * 1.5f)
-                    return Offset(0f, available.y)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                val shouldRefresh = pullDistance >= refreshThreshold
-                pullDistance = 0f
-                if (shouldRefresh && !homeState.refreshing && !homeState.loading) {
-                    homeState.refreshing = true
-                }
-                return Velocity.Zero
-            }
-        }
-    }
 
     LaunchedEffect(homeState.selectedTab) {
         val tabChanged = homeState.loadedTab != homeState.selectedTab
@@ -242,26 +194,38 @@ internal fun NativeHomeScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        TabRow(
-            tabs = listOf("推荐", "热门"),
-            selectedTabIndex = homeState.selectedTab,
-            onTabSelected = { homeState.selectedTab = it },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            colors = TabRowDefaults.tabRowColors(
-                backgroundColor = MiuixTheme.colorScheme.surface,
-                contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                selectedBackgroundColor = MiuixTheme.colorScheme.secondaryContainer,
-                selectedContentColor = MiuixTheme.colorScheme.onBackground,
-            ),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TabRow(
+                tabs = listOf("推荐", "热门"),
+                selectedTabIndex = homeState.selectedTab,
+                onTabSelected = { homeState.selectedTab = it },
+                modifier = Modifier.weight(1f),
+                colors = TabRowDefaults.tabRowColors(
+                    backgroundColor = MiuixTheme.colorScheme.surface,
+                    contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    selectedBackgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                    selectedContentColor = MiuixTheme.colorScheme.onBackground,
+                ),
+            )
+            IconButton(
+                onClick = { homeState.refreshing = true },
+                enabled = !homeState.loading,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Refresh,
+                    contentDescription = "刷新首页",
+                    tint = MiuixTheme.colorScheme.onBackground,
+                )
+            }
+        }
 
-        if (homeState.refreshing || pullDistance > 0f) {
+        if (homeState.refreshing) {
             Text(
-                when {
-                    homeState.refreshing -> "正在刷新…"
-                    pullDistance >= refreshThreshold -> "松开刷新"
-                    else -> "下拉刷新"
-                },
+                "正在刷新…",
                 modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -296,7 +260,7 @@ internal fun NativeHomeScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     state = gridState,
-                    modifier = Modifier.fillMaxSize().nestedScroll(refreshConnection),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 110.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
