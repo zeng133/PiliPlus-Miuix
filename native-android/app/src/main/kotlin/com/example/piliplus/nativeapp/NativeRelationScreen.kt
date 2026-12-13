@@ -6,12 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items as columnItems
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as columnItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -33,22 +34,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.piliplus.nativeapp.data.repository.AccountRepository
-import com.example.piliplus.nativeapp.data.repository.BiliRelationUser
+import com.example.piliplus.nativeapp.data.repository.BiliRelationPage
 import com.example.piliplus.nativeapp.data.repository.BiliRelationTag
+import com.example.piliplus.nativeapp.data.repository.BiliRelationUser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * A standalone route for the original PiliPlus following / followers pages.
- * The list is paged and uses the compact two-column layout of the original
- * FollowTypePage instead of being embedded in the Mine screen.
- */
+private const val RELATION_PAGE_SIZE = 20
+
 @Composable
 internal fun NativeFollowingScreen(mid: Long) {
     NativeRelationListScreen(mid = mid, fans = false)
@@ -59,121 +62,162 @@ internal fun NativeFansScreen(mid: Long) {
     NativeRelationListScreen(mid = mid, fans = true)
 }
 
+/**
+ * Native implementation based on the original PiliPlus FollowController /
+ * FollowChildController / FansController lifecycle.
+ *
+ * Group metadata and the active list are independent requests. Each refresh
+ * supersedes the previous list request; pagination appends only to the current
+ * generation. A failed request always leaves loading state and exposes retry.
+ */
 @Composable
 private fun NativeRelationListScreen(
     mid: Long,
     fans: Boolean,
 ) {
     val repository = remember { AccountRepository() }
-    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val cachedUser = remember { repository.cachedCurrentUser() }
-    val isOwner = cachedUser?.mid == mid || repository.accountCookieMid() == mid
+    val gridState = rememberLazyGridState()
 
-    var users by remember { mutableStateOf<List<BiliRelationUser>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var requestInProgress by remember { mutableStateOf(false) }
-    var activeRequestId by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableIntStateOf(0) }
-    var total by remember { mutableIntStateOf(0) }
-    var hasMore by remember { mutableStateOf(true) }
-    var order by remember { mutableStateOf("") }
-    var relationMeta by remember { mutableStateOf<com.example.piliplus.nativeapp.data.repository.BiliRelationPage?>(null) }
-    var followingTags by remember {
+    val ownerMid = repository.accountCookieMid()
+    val cachedMid = repository.cachedCurrentUser()?.mid
+    val isOwner = ownerMid == mid || cachedMid == mid
+
+    var groups by remember(mid, fans) {
         mutableStateOf(listOf(BiliRelationTag(tagId = null, name = "全部关注", count = null)))
     }
-    var selectedTagIndex by remember { mutableIntStateOf(0) }
-    var tagsLoading by remember { mutableStateOf(false) }
-    var tagsError by remember { mutableStateOf<String?>(null) }
+    var selectedGroupIndex by remember(mid, fans) { mutableIntStateOf(0) }
+    var groupsLoading by remember(mid, fans) { mutableStateOf(false) }
+    var groupsError by remember(mid, fans) { mutableStateOf<String?>(null) }
+
     val selectedTagId = if (!fans && isOwner) {
-        followingTags.getOrNull(selectedTagIndex)?.tagId
+        groups.getOrNull(selectedGroupIndex)?.tagId
     } else {
         null
     }
-    var retryCounter by remember { mutableIntStateOf(0) }
 
-    suspend fun loadPage(reset: Boolean) {
-        if (!reset && (requestInProgress || !hasMore)) return
-        val requestId = activeRequestId + 1
-        activeRequestId = requestId
-        requestInProgress = true
+    var users by remember(mid, fans) { mutableStateOf<List<BiliRelationUser>>(emptyList()) }
+    var total by remember(mid, fans) { mutableIntStateOf(0) }
+    var page by remember(mid, fans) { mutableIntStateOf(0) }
+    var loading by remember(mid, fans) { mutableStateOf(true) }
+    var loadingMore by remember(mid, fans) { mutableStateOf(false) }
+    var hasMore by remember(mid, fans) { mutableStateOf(true) }
+    var error by remember(mid, fans) { mutableStateOf<String?>(null) }
+    var orderType by remember(mid, fans) { mutableStateOf("") }
+
+    // A generation identifies the currently selected tab / sort / refresh.
+    // It prevents a slow response from an old request replacing newer data.
+    var generation by remember(mid, fans) { mutableIntStateOf(0) }
+    var activeJob by remember(mid, fans) { mutableStateOf<Job?>(null) }
+
+    fun requestPage(reset: Boolean) {
+        if (!reset && (loading || loadingMore || !hasMore)) return
+
+        val requestGeneration: Int
+        val requestedPage: Int
         if (reset) {
+            generation += 1
+            requestGeneration = generation
+            activeJob?.cancel()
+            requestedPage = 1
+            users = emptyList()
+            page = 0
+            total = 0
+            hasMore = true
             loading = true
             loadingMore = false
+            error = null
         } else {
+            requestGeneration = generation
+            requestedPage = page + 1
             loadingMore = true
+            error = null
         }
-        error = null
-        try {
-            val nextPage = if (reset) 1 else page + 1
-            val result = repository.loadRelations(
-                mid = mid,
-                fans = fans,
-                page = nextPage,
-                pageSize = 20,
-                orderType = order,
-                tagId = selectedTagId,
-            )
-            if (requestId == activeRequestId) {
-                users = if (reset) result.items else users + result.items
-                total = result.total
-                page = nextPage
-                hasMore = when {
-                    result.items.isEmpty() -> false
-                    result.total > 0 -> users.size < result.total
-                    else -> result.items.size >= 20
+
+        activeJob = scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    repository.loadRelations(
+                        mid = mid,
+                        fans = fans,
+                        page = requestedPage,
+                        pageSize = RELATION_PAGE_SIZE,
+                        orderType = if (fans) "attention" else orderType,
+                        tagId = selectedTagId,
+                    )
                 }
-                relationMeta = result
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (exception: Exception) {
-            if (requestId == activeRequestId) {
-                error = exception.message ?: "列表加载失败"
-            }
-        } finally {
-            if (requestId == activeRequestId) {
-                loading = false
-                loadingMore = false
-                requestInProgress = false
+
+                if (requestGeneration == generation) {
+                    val updated = if (reset) result.items else users + result.items
+                    users = updated
+                    total = result.total
+                    page = requestedPage
+                    hasMore = when {
+                        result.items.isEmpty() -> false
+                        result.total > 0 -> updated.size < result.total
+                        else -> result.items.size >= RELATION_PAGE_SIZE
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                if (requestGeneration == generation) {
+                    error = exception.message ?: "列表加载失败"
+                    if (!reset) hasMore = false
+                }
+            } finally {
+                if (requestGeneration == generation) {
+                    loading = false
+                    loadingMore = false
+                    activeJob = null
+                }
             }
         }
     }
 
+    // Like the original FollowController, group tags load independently from
+    // the child list controller. A tag API failure must not block followings.
     LaunchedEffect(mid, fans, isOwner) {
         if (!fans && isOwner) {
-            tagsLoading = true
-            tagsError = null
+            groupsLoading = true
+            groupsError = null
             try {
-                followingTags = listOf(
+                val loaded = withContext(Dispatchers.IO) {
+                    repository.loadFollowingTags()
+                }
+                groups = listOf(
                     BiliRelationTag(tagId = null, name = "全部关注", count = null),
-                ) + repository.loadFollowingTags()
-                selectedTagIndex = 0
+                ) + loaded
+                selectedGroupIndex = 0
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
-                tagsError = exception.message ?: "关注分组加载失败"
-                followingTags = listOf(
+                groupsError = exception.message ?: "分组加载失败"
+                groups = listOf(
                     BiliRelationTag(tagId = null, name = "全部关注", count = null),
                 )
+                selectedGroupIndex = 0
             } finally {
-                tagsLoading = false
+                groupsLoading = false
             }
+        } else {
+            groups = listOf(BiliRelationTag(tagId = null, name = "全部关注", count = null))
+            selectedGroupIndex = 0
         }
     }
 
-    LaunchedEffect(mid, fans, isOwner, order, selectedTagId, retryCounter) {
-        users = emptyList()
-        page = 0
-        total = 0
-        hasMore = true
-        relationMeta = null
-        gridState.scrollToItem(0)
+    // Every route/tab/sort starts a fresh page-one request. This is separate
+    // from the tag request and never waits for it.
+    LaunchedEffect(mid, fans, orderType, selectedTagId) {
         listState.scrollToItem(0)
-        loadPage(reset = true)
+        gridState.scrollToItem(0)
+        requestPage(reset = true)
     }
 
-    LaunchedEffect(gridState, listState, mid, fans, order, selectedTagId) {
+    // Load more only near the end, matching CommonListController's
+    // onLoadMore/isEnd behavior.
+    LaunchedEffect(mid, fans, selectedTagId, orderType, users.size, hasMore, loading, loadingMore) {
         snapshotFlow {
             if (fans) {
                 gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -181,17 +225,16 @@ private fun NativeRelationListScreen(
                 listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             }
         }.collect { lastVisible ->
-            val currentSize = users.size
             if (
                 lastVisible >= 0 &&
-                currentSize > 0 &&
-                lastVisible >= currentSize - 4 &&
+                users.isNotEmpty() &&
+                lastVisible >= users.size - 3 &&
                 hasMore &&
                 !loading &&
                 !loadingMore &&
                 error == null
             ) {
-                loadPage(reset = false)
+                requestPage(reset = false)
             }
         }
     }
@@ -202,11 +245,11 @@ private fun NativeRelationListScreen(
     ) {
         if (!fans && isOwner) {
             TabRow(
-                tabs = followingTags.map { tag ->
-                    tag.count?.let { "${tag.name}($it)" } ?: tag.name
+                tabs = groups.map { group ->
+                    group.count?.let { "${group.name}($it)" } ?: group.name
                 },
-                selectedTabIndex = selectedTagIndex.coerceIn(0, followingTags.lastIndex.coerceAtLeast(0)),
-                onTabSelected = { selectedTagIndex = it },
+                selectedTabIndex = selectedGroupIndex.coerceIn(0, groups.lastIndex.coerceAtLeast(0)),
+                onTabSelected = { selectedGroupIndex = it },
                 modifier = Modifier.fillMaxWidth(),
                 colors = TabRowDefaults.tabRowColors(
                     backgroundColor = MiuixTheme.colorScheme.surface,
@@ -215,9 +258,9 @@ private fun NativeRelationListScreen(
                     selectedContentColor = MiuixTheme.colorScheme.onBackground,
                 ),
             )
-            if (tagsError != null) {
+            if (groupsError != null) {
                 Text(
-                    "分组列表加载失败：${tagsError.orEmpty()}",
+                    "分组加载失败：${groupsError.orEmpty()}",
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     color = MiuixTheme.colorScheme.error,
                     style = MiuixTheme.textStyles.body2,
@@ -230,33 +273,45 @@ private fun NativeRelationListScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!fans && isOwner) {
-                Button(onClick = { order = if (order.isBlank()) "attention" else "" }) {
-                    Text(if (order.isBlank()) "最近关注" else "最常访问")
+                Button(
+                    onClick = {
+                        orderType = if (orderType.isBlank()) "attention" else ""
+                    },
+                ) {
+                    Text(if (orderType.isBlank()) "最近关注" else "最常访问")
                 }
             }
             Spacer(Modifier.weight(1f))
             Button(
-                onClick = { retryCounter++ },
+                onClick = { requestPage(reset = true) },
                 enabled = true,
             ) {
-                Text(if (loading) "重新加载" else "刷新")
+                Text(if (loading) "重新加载" else if (loadingMore) "加载中…" else "刷新")
             }
         }
 
         when {
-            users.isEmpty() && loading -> {
+            loading && users.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("正在加载…", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("正在加载…", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        Button(onClick = { requestPage(reset = true) }) {
+                            Text("重新加载")
+                        }
+                    }
                 }
             }
-            users.isEmpty() && error != null -> {
+            error != null && users.isEmpty() -> {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(error.orEmpty(), color = MiuixTheme.colorScheme.error)
-                    Button(onClick = { retryCounter++ }) {
+                    Button(onClick = { requestPage(reset = true) }) {
                         Text("重新加载")
                     }
                 }
@@ -264,78 +319,76 @@ private fun NativeRelationListScreen(
             users.isEmpty() -> {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("接口返回 0 条记录", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    Text("接口：${relationMeta?.endpoint ?: if (fans) "/x/relation/fans" else (selectedTagId?.let { "/x/relation/tag?tagid=$it" } ?: "/x/relation/followings")}")
-                    Text("UID：$mid")
-                    Text("本机 Cookie：${relationMeta?.cookieNames?.sorted()?.joinToString().orEmpty().ifBlank { "未发现" }}")
-                    Text("响应：${relationMeta?.responseMessage.orEmpty()}")
-                    Button(onClick = { retryCounter++ }) {
-                        Text("重新加载")
+                    Text(
+                        if (fans) "暂时没有粉丝" else "该分组暂无关注",
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Button(onClick = { requestPage(reset = true) }) {
+                        Text("刷新")
+                    }
+                }
+            }
+            fans -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(users, key = { it.mid }) { user ->
+                        RelationUserCard(user = user, fans = true, showFollowState = false)
+                    }
+                    if (loadingMore) {
+                        item {
+                            Text(
+                                "正在加载更多…",
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                    if (error != null) {
+                        item {
+                            Text(
+                                error.orEmpty(),
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                color = MiuixTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
             }
             else -> {
-                if (fans) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        state = gridState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(users, key = { it.mid }) { user ->
-                            RelationUserCard(user = user, fans = true, showFollowState = false)
-                        }
-                        if (loadingMore) {
-                            item {
-                                Text(
-                                    "正在加载更多…",
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
-                        if (error != null) {
-                            item {
-                                Text(
-                                    "加载更多失败：${error.orEmpty()}",
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    color = MiuixTheme.colorScheme.error,
-                                )
-                            }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    columnItems(users, key = { it.mid }) { user ->
+                        FollowingUserRow(user = user, showFollowState = isOwner)
+                    }
+                    if (loadingMore) {
+                        item {
+                            Text(
+                                "正在加载更多…",
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
                         }
                     }
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        columnItems(users, key = { it.mid }) { user ->
-                            FollowingUserRow(user = user, showFollowState = isOwner)
-                        }
-                        if (loadingMore) {
-                            item {
-                                Text(
-                                    "正在加载更多…",
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
-                        if (error != null) {
-                            item {
-                                Text(
-                                    "加载更多失败：${error.orEmpty()}",
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    color = MiuixTheme.colorScheme.error,
-                                )
-                            }
+                    if (error != null) {
+                        item {
+                            Text(
+                                error.orEmpty(),
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                color = MiuixTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
@@ -365,8 +418,7 @@ private fun RelationUserCard(
                 )
             } else {
                 Box(
-                    modifier = Modifier.size(42.dp).clip(CircleShape)
-                        .padding(8.dp),
+                    modifier = Modifier.size(42.dp).clip(CircleShape).padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(user.name.take(1))
@@ -378,11 +430,7 @@ private fun RelationUserCard(
             ) {
                 Text(user.name, maxLines = 1, style = MiuixTheme.textStyles.body1)
                 Text(
-                    when {
-                        showFollowState -> "已关注"
-                        fans -> "粉丝"
-                        else -> "关注"
-                    },
+                    if (showFollowState) "已关注" else if (fans) "粉丝" else "关注",
                     maxLines = 1,
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
