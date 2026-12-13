@@ -169,27 +169,35 @@ fun PiliPlusMiuixApp() {
                     entry<AppRoute.Root> {
                         MiuixPageSurface {
                             Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
-                            when (selectedTab) {
-                                0 -> NativeHomeScreen(onOpenVideo = openVideo)
-                                1 -> NativeSettingsScreen(
-                                    darkMode = darkMode,
-                                    onDarkModeChanged = {
-                                        darkMode = it
-                                        appearancePrefs.edit().putBoolean("dark_mode", it).apply()
-                                    },
-                                )
-                                2 -> NativeMineScreen(
-                                    active = true,
-                                    onOpenRelations = openRelations,
-                                    onOpenSearch = { backStack.add(AppRoute.Search) },
-                                    onOpenSettings = { selectedTab = 1 },
-                                    onToggleTheme = {
-                                        darkMode = !darkMode
-                                        appearancePrefs.edit().putBoolean("dark_mode", darkMode).apply()
-                                    },
+                                // Keep the home screen composed while switching bottom tabs.
+                                // Miuix pull-to-refresh owns an animation scope; disposing the
+                                // screen mid-gesture otherwise surfaces a cancelled-scope error.
+                                NativeHomeScreen(
+                                    modifier = Modifier.fillMaxSize()
+                                        .then(if (selectedTab == 0) Modifier else Modifier.size(0.dp)),
                                     onOpenVideo = openVideo,
                                 )
-                            }
+                                when (selectedTab) {
+                                    0 -> Unit
+                                    1 -> NativeSettingsScreen(
+                                        darkMode = darkMode,
+                                        onDarkModeChanged = {
+                                            darkMode = it
+                                            appearancePrefs.edit().putBoolean("dark_mode", it).apply()
+                                        },
+                                    )
+                                    2 -> NativeMineScreen(
+                                        active = true,
+                                        onOpenRelations = openRelations,
+                                        onOpenSearch = { backStack.add(AppRoute.Search) },
+                                        onOpenSettings = { selectedTab = 1 },
+                                        onToggleTheme = {
+                                            darkMode = !darkMode
+                                            appearancePrefs.edit().putBoolean("dark_mode", darkMode).apply()
+                                        },
+                                        onOpenVideo = openVideo,
+                                    )
+                                }
                             }
                         }
                     }
