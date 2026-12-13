@@ -1,5 +1,6 @@
 package com.example.piliplus.nativeapp
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -76,6 +78,20 @@ internal fun NativeMineScreen(
     onToggleTheme: () -> Unit,
     onOpenVideo: (Long, String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val minePreferences = remember {
+        context.getSharedPreferences("native_mine", Context.MODE_PRIVATE)
+    }
+    var visibleSections by remember {
+        mutableStateOf(
+            minePreferences.getString("sections", MineSectionKey.FAVORITES.name)
+                .orEmpty()
+                .split(",")
+                .mapNotNull { name -> MineSectionKey.values().firstOrNull { it.name == name } }
+                .distinct()
+                .ifEmpty { listOf(MineSectionKey.FAVORITES) },
+        )
+    }
     val accountRepository = remember { AccountRepository() }
     val mineRepository = remember { MineRepository() }
     val scope = rememberCoroutineScope()
@@ -128,7 +144,7 @@ internal fun NativeMineScreen(
     }
 
     fun refreshAllSections() {
-        MineSectionKey.values().forEach(::refreshSection)
+        visibleSections.forEach(::refreshSection)
     }
 
     LaunchedEffect(active) {
@@ -142,7 +158,7 @@ internal fun NativeMineScreen(
         }
     }
 
-    LaunchedEffect(user?.mid) {
+    LaunchedEffect(user?.mid, visibleSections) {
         val currentUser = user
         if (currentUser == null) {
             sectionData.clear()
@@ -162,14 +178,13 @@ internal fun NativeMineScreen(
     }
 
     suspend fun openSection(section: MineSectionKey) {
+        val sectionIndex = visibleSections.indexOf(section)
+        if (sectionIndex < 0) {
+            pageMessage = "请先在设置中启用「${section.title}」卡片"
+            return
+        }
         val loginPanelOffset = if (loginPanelVisible && user == null) 1 else 0
-        val index = when (section) {
-            MineSectionKey.FAVORITES -> 3
-            MineSectionKey.HISTORY -> 4
-            MineSectionKey.LATER -> 5
-            MineSectionKey.SUBSCRIPTIONS -> 6
-        } + loginPanelOffset
-        scrollState.animateScrollToItem(index)
+        scrollState.animateScrollToItem(3 + loginPanelOffset + sectionIndex)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -255,6 +270,7 @@ internal fun NativeMineScreen(
                 }
             }
 
+            if (MineSectionKey.FAVORITES in visibleSections) {
             item(key = "mine-favorites-section") {
                 MinePreviewSection(
                     section = MineSectionKey.FAVORITES,
@@ -268,7 +284,9 @@ internal fun NativeMineScreen(
                     },
                 )
             }
+            }
 
+            if (MineSectionKey.HISTORY in visibleSections) {
             item(key = "mine-history-section") {
                 MinePreviewSection(
                     section = MineSectionKey.HISTORY,
@@ -281,7 +299,9 @@ internal fun NativeMineScreen(
                     },
                 )
             }
+            }
 
+            if (MineSectionKey.LATER in visibleSections) {
             item(key = "mine-later-section") {
                 MinePreviewSection(
                     section = MineSectionKey.LATER,
@@ -294,7 +314,9 @@ internal fun NativeMineScreen(
                     },
                 )
             }
+            }
 
+            if (MineSectionKey.SUBSCRIPTIONS in visibleSections) {
             item(key = "mine-subscriptions-section") {
                 MinePreviewSection(
                     section = MineSectionKey.SUBSCRIPTIONS,
@@ -304,6 +326,7 @@ internal fun NativeMineScreen(
                     onRefresh = { refreshSection(MineSectionKey.SUBSCRIPTIONS) },
                     onOpenItem = { pageMessage = "订阅详情页面尚未迁移" },
                 )
+            }
             }
 
             if (pageMessage != null || accountMessage != null) {
