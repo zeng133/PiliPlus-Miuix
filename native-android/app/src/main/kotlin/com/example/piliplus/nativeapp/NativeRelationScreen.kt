@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,8 +45,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -107,51 +107,29 @@ private fun NativeRelationListScreen(
     var hasMore by remember(mid, fans) { mutableStateOf(true) }
     var error by remember(mid, fans) { mutableStateOf<String?>(null) }
     var orderType by remember(mid, fans) { mutableStateOf("") }
+    var refreshNonce by remember(mid, fans) { mutableIntStateOf(0) }
 
     // A generation identifies the currently selected tab / sort / refresh.
     // It prevents a slow response from an old request replacing newer data.
     var generation by remember(mid, fans) { mutableIntStateOf(0) }
     var activeJob by remember(mid, fans) { mutableStateOf<Job?>(null) }
 
-    fun requestPage(reset: Boolean) {
-        if (!reset && (loading || loadingMore || !hasMore)) return
-
-        val requestGeneration: Int
-        val requestedPage: Int
-        if (reset) {
-            generation += 1
-            requestGeneration = generation
-            activeJob?.cancel()
-            requestedPage = 1
-            users = emptyList()
-            page = 0
-            total = 0
-            hasMore = true
-            loading = true
-            loadingMore = false
-            error = null
-        } else {
-            requestGeneration = generation
-            requestedPage = page + 1
-            loadingMore = true
-            error = null
-        }
-
+    fun requestNextPage() {
+        if (loading || loadingMore || !hasMore || users.isEmpty()) return
+        val requestGeneration = generation
+        val requestedPage = page + 1
+        loadingMore = true
+        error = null
         activeJob = scope.launch {
+            val startedAt = SystemClock.elapsedRealtime()
+            Log.d("NativeRelation", "next start type=${if (fans) "fans" else "following"} mid=$mid page=$requestedPage gen=$requestGeneration")
             try {
                 val result = withContext(Dispatchers.IO) {
-                    repository.loadRelations(
-                        mid = mid,
-                        fans = fans,
-                        page = requestedPage,
-                        pageSize = RELATION_PAGE_SIZE,
-                        orderType = if (fans) "attention" else orderType,
-                        tagId = selectedTagId,
-                    )
+                    repository.loadRelations(mid, fans, requestedPage, RELATION_PAGE_SIZE,
+                        if (fans) "attention" else orderType, selectedTagId)
                 }
-
                 if (requestGeneration == generation) {
-                    val updated = if (reset) result.items else users + result.items
+                    val updated = users + result.items
                     users = updated
                     total = result.total
                     page = requestedPage
@@ -160,17 +138,19 @@ private fun NativeRelationListScreen(
                         result.total > 0 -> updated.size < result.total
                         else -> result.items.size >= RELATION_PAGE_SIZE
                     }
+                    Log.d("NativeRelation", "next success page=$requestedPage count=${result.items.size} total=${result.total} elapsed=${SystemClock.elapsedRealtime() - startedAt}ms")
                 }
             } catch (cancelled: CancellationException) {
+                Log.d("NativeRelation", "next cancelled page=$requestedPage gen=$requestGeneration")
                 throw cancelled
             } catch (exception: Exception) {
                 if (requestGeneration == generation) {
                     error = exception.message ?: "列表加载失败"
-                    if (!reset) hasMore = false
+                    hasMore = false
+                    Log.w("NativeRelation", "next failed page=$requestedPage", exception)
                 }
             } finally {
                 if (requestGeneration == generation) {
-                    loading = false
                     loadingMore = false
                     activeJob = null
                 }
@@ -209,22 +189,55 @@ private fun NativeRelationListScreen(
         }
     }
 
-    // Every route/tab/sort starts a fresh page-one request. This is separate
-    // from the tag request and never waits for it.
-    LaunchedEffect(mid, fans, orderType, selectedTagId) {
+    // Execute and await page one directly in the destination effect.
+    LaunchedEffect(mid, fans, orderType, selectedTagId, refreshNonce) {
+        val requestGeneration = generation + 1
+        generation = requestGeneration
+        activeJob?.cancel()
+        activeJob = null
         listState.scrollToItem(0)
         gridState.scrollToItem(0)
-        requestPage(reset = true)
+        users = emptyList()
+        page = 0
+        total = 0
+        hasMore = true
+        loading = true
+        loadingMore = false
+        error = null
 
-        // Some first-entry transitions can leave the first request pending
-        // while the same request succeeds when manually retried. Mirror the
-        // user's refresh action once automatically instead of leaving an
-        // endless initial spinner. Do not retry if the first request already
-        // completed (including a legitimate empty result or a visible error).
-        delay(1_800)
-        val stillWaiting = snapshotFlow { loading && users.isEmpty() }.first()
-        if (stillWaiting) {
-            requestPage(reset = true)
+        val startedAt = SystemClock.elapsedRealtime()
+        Log.d("NativeRelation", "first start type=${if (fans) "fans" else "following"} mid=$mid orderType=${if (fans) "attention" else orderType} tagId=$selectedTagId gen=$requestGeneration refresh=$refreshNonce")
+        try {
+            val result = withContext(Dispatchers.IO) {
+                repository.loadRelations(mid, fans, 1, RELATION_PAGE_SIZE,
+                    if (fans) "attention" else orderType, selectedTagId)
+            }
+            if (requestGeneration == generation) {
+                users = result.items
+                total = result.total
+                page = 1
+                hasMore = when {
+                    result.items.isEmpty() -> false
+                    result.total > 0 -> result.items.size < result.total
+                    else -> result.items.size >= RELATION_PAGE_SIZE
+                }
+                Log.d("NativeRelation", "first success type=${if (fans) "fans" else "following"} count=${result.items.size} total=${result.total} endpoint=${result.endpoint} elapsed=${SystemClock.elapsedRealtime() - startedAt}ms")
+            }
+        } catch (cancelled: CancellationException) {
+            Log.d("NativeRelation", "first cancelled gen=$requestGeneration mid=$mid")
+            throw cancelled
+        } catch (exception: Exception) {
+            if (requestGeneration == generation) {
+                error = exception.message ?: "列表加载失败"
+                hasMore = false
+                Log.w("NativeRelation", "first failed type=${if (fans) "fans" else "following"} mid=$mid elapsed=${SystemClock.elapsedRealtime() - startedAt}ms", exception)
+            }
+        } finally {
+            if (requestGeneration == generation) {
+                loading = false
+                loadingMore = false
+                activeJob = null
+            }
         }
     }
 
@@ -247,7 +260,7 @@ private fun NativeRelationListScreen(
                 !loadingMore &&
                 error == null
             ) {
-                requestPage(reset = false)
+                requestNextPage()
             }
         }
     }
@@ -296,7 +309,7 @@ private fun NativeRelationListScreen(
             }
             Spacer(Modifier.weight(1f))
             Button(
-                onClick = { requestPage(reset = true) },
+                onClick = { refreshNonce += 1 },
                 enabled = true,
             ) {
                 Text(if (loading) "重新加载" else if (loadingMore) "加载中…" else "刷新")
@@ -311,7 +324,7 @@ private fun NativeRelationListScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text("正在加载…", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        Button(onClick = { requestPage(reset = true) }) {
+                        Button(onClick = { refreshNonce += 1 }) {
                             Text("重新加载")
                         }
                     }
@@ -324,7 +337,7 @@ private fun NativeRelationListScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(error.orEmpty(), color = MiuixTheme.colorScheme.error)
-                    Button(onClick = { requestPage(reset = true) }) {
+                    Button(onClick = { refreshNonce += 1 }) {
                         Text("重新加载")
                     }
                 }
@@ -339,7 +352,7 @@ private fun NativeRelationListScreen(
                         if (fans) "暂时没有粉丝" else "该分组暂无关注",
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
-                    Button(onClick = { requestPage(reset = true) }) {
+                    Button(onClick = { refreshNonce += 1 }) {
                         Text("刷新")
                     }
                 }
