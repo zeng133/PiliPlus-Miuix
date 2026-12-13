@@ -42,9 +42,12 @@ import com.example.piliplus.nativeapp.data.repository.BiliUser
 import com.example.piliplus.nativeapp.data.repository.HomeFeedRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -125,53 +128,64 @@ internal fun NativeHomeScreen(
 ) {
     val repository = remember { HomeFeedRepository() }
     val gridState = rememberLazyGridState()
+    val pullToRefreshState = rememberPullToRefreshState()
 
     suspend fun loadPage(reset: Boolean) {
-        if (homeState.loading) {
-            homeState.refreshing = false
-            return
-        }
+        if (homeState.loading) return
         if (!reset && !homeState.canLoadMore) return
+        val requestedTab = homeState.selectedTab
         homeState.loading = true
         homeState.error = null
         try {
             val nextPage = if (reset) 0 else homeState.page + 1
             val result = repository.load(
-                recommendations = homeState.selectedTab == 0,
+                recommendations = requestedTab == 0,
                 page = nextPage,
             )
-            homeState.videos = if (reset) result else homeState.videos + result
-            homeState.page = nextPage
-            homeState.canLoadMore = result.isNotEmpty()
+            // Ignore a response that belongs to the tab the user has left.
+            if (requestedTab == homeState.selectedTab) {
+                homeState.videos = if (reset) result else homeState.videos + result
+                homeState.page = nextPage
+                homeState.canLoadMore = result.isNotEmpty()
+            }
         } catch (cancelled: CancellationException) {
-            // Screen navigation cancels this request; cancellation is not a feed error.
             throw cancelled
         } catch (exception: Exception) {
-            homeState.error = exception.message ?: "首页内容加载失败"
+            if (requestedTab == homeState.selectedTab) {
+                homeState.error = exception.message ?: "首页内容加载失败"
+            }
         } finally {
             homeState.loading = false
-            homeState.refreshing = false
         }
     }
 
 
     LaunchedEffect(homeState.selectedTab) {
-        val tabChanged = homeState.loadedTab != homeState.selectedTab
+        val requestedTab = homeState.selectedTab
+        val tabChanged = homeState.loadedTab != requestedTab
         if (tabChanged) {
             homeState.videos = emptyList()
             homeState.page = -1
             homeState.canLoadMore = true
             homeState.error = null
-            homeState.loadedTab = homeState.selectedTab
+            homeState.loadedTab = requestedTab
         }
-        if (tabChanged || (homeState.videos.isEmpty() && homeState.error == null && !homeState.loading)) {
-            loadPage(reset = true)
+        if (tabChanged || (homeState.videos.isEmpty() && homeState.error == null)) {
+            // Switching tabs while an earlier request is completing should not
+            // silently skip the newly selected tab's initial request.
+            snapshotFlow { homeState.loading }.first { !it }
+            if (requestedTab == homeState.selectedTab) {
+                loadPage(reset = true)
+            }
         }
     }
 
     LaunchedEffect(homeState.refreshing) {
         if (homeState.refreshing) {
+            // Queue refresh while the initial page or next page is in flight.
+            snapshotFlow { homeState.loading }.first { !it }
             loadPage(reset = true)
+            homeState.refreshing = false
         }
     }
 
@@ -223,16 +237,12 @@ internal fun NativeHomeScreen(
             }
         }
 
-        if (homeState.refreshing) {
-            Text(
-                "正在刷新…",
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                style = MiuixTheme.textStyles.body2,
-            )
-        }
-
+        PullToRefresh(
+            isRefreshing = homeState.refreshing,
+            onRefresh = { homeState.refreshing = true },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            pullToRefreshState = pullToRefreshState,
+        ) {
         when {
             homeState.videos.isEmpty() && homeState.loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -290,6 +300,7 @@ internal fun NativeHomeScreen(
                     }
                 }
             }
+        }
         }
     }
 }
