@@ -164,10 +164,10 @@ internal fun NativeMineScreen(
     suspend fun openSection(section: MineSectionKey) {
         val loginPanelOffset = if (loginPanelVisible && user == null) 1 else 0
         val index = when (section) {
-            MineSectionKey.FAVORITES -> 4
-            MineSectionKey.HISTORY -> 5
-            MineSectionKey.LATER -> 6
-            MineSectionKey.SUBSCRIPTIONS -> 7
+            MineSectionKey.FAVORITES -> 3
+            MineSectionKey.HISTORY -> 4
+            MineSectionKey.LATER -> 5
+            MineSectionKey.SUBSCRIPTIONS -> 6
         } + loginPanelOffset
         scrollState.animateScrollToItem(index)
     }
