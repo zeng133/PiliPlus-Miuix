@@ -51,6 +51,8 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -99,6 +101,8 @@ internal fun NativeMineScreen(
 
     var user by remember { mutableStateOf<BiliUser?>(null) }
     var accountLoading by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    val pullToRefreshState = rememberPullToRefreshState()
     var initialVerifyDone by remember { mutableStateOf(false) }
     var loginPanelVisible by remember { mutableStateOf(false) }
     var loginMethod by remember { mutableStateOf("password") }
@@ -143,8 +147,21 @@ internal fun NativeMineScreen(
         }
     }
 
-    fun refreshAllSections() {
-        visibleSections.forEach(::refreshSection)
+    suspend fun refreshAllSections() {
+        val mid = user?.mid ?: return
+        visibleSections.forEach { section ->
+            sectionLoading[section] = true
+            sectionErrors.remove(section)
+        }
+        visibleSections.forEach { section ->
+            try {
+                sectionData[section] = mineRepository.load(section, mid)
+            } catch (e: Exception) {
+                sectionErrors[section] = e.message ?: "加载失败"
+            } finally {
+                sectionLoading[section] = false
+            }
+        }
     }
 
     LaunchedEffect(active) {
@@ -169,6 +186,19 @@ internal fun NativeMineScreen(
         }
     }
 
+    LaunchedEffect(isRefreshing) {
+        if (isRefreshing) {
+            try {
+                if (user != null) {
+                    refreshAccount()
+                    refreshAllSections()
+                }
+            } finally {
+                isRefreshing = false
+            }
+        }
+    }
+
     LaunchedEffect(relationPage, relationRefreshKey) {
         val page = relationPage
         if (page == null) onSubPageChanged(null) {}
@@ -188,12 +218,18 @@ internal fun NativeMineScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = scrollState,
+        PullToRefresh(
+            isRefreshing = isRefreshing,
+            onRefresh = { isRefreshing = true },
             modifier = if (relationPage == null) Modifier.fillMaxSize() else Modifier.size(0.dp),
-            contentPadding = PaddingValues(bottom = 132.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            pullToRefreshState = pullToRefreshState,
         ) {
+            LazyColumn(
+                state = scrollState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 132.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
             item(key = "mine-header-actions") {
                 MineHeaderActions(
                     onOpenSearch = onOpenSearch,
@@ -364,6 +400,7 @@ internal fun NativeMineScreen(
                     }
                 }
             }
+        }
         }
 
         relationPage?.let { page ->
