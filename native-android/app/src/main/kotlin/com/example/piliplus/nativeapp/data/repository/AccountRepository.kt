@@ -13,6 +13,11 @@ data class BiliRelationUser(
     val sign: String,
 )
 
+data class BiliRelationPage(
+    val items: List<BiliRelationUser>,
+    val total: Int,
+)
+
 data class BiliUser(
     val mid: Long,
     val name: String,
@@ -84,23 +89,42 @@ class AccountRepository {
         }
     }
 
-    suspend fun loadRelations(mid: Long, fans: Boolean): List<BiliRelationUser> =
-        withContext(Dispatchers.IO) {
-            val endpoint = if (fans) "followers" else "followings"
-            val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=1&ps=50&order=desc"
-            val root = JSONObject(BiliApiClient.get(url))
-            if (root.optInt("code", -1) != 0) {
-                throw IllegalStateException(root.optString("message").ifBlank { "列表加载失败" })
-            }
-            val data = root.optJSONObject("data") ?: JSONObject()
-            val list = data.optJSONArray("list") ?: org.json.JSONArray()
-            buildList {
-                for (index in 0 until list.length()) {
-                    val item = list.optJSONObject(index) ?: continue
-                    add(BiliRelationUser(item.optLong("mid"), item.optString("uname", "未知用户"), item.optString("face"), item.optString("sign")))
-                }
+    suspend fun loadRelations(
+        mid: Long,
+        fans: Boolean,
+        page: Int = 1,
+        pageSize: Int = 50,
+        order: String = "desc",
+    ): BiliRelationPage = withContext(Dispatchers.IO) {
+        val endpoint = if (fans) "followers" else "followings"
+        val actualOrder = if (fans) "attention" else order
+        val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=$page&ps=$pageSize&order=$actualOrder"
+        val root = JSONObject(BiliApiClient.get(url))
+        if (root.optInt("code", -1) != 0) {
+            throw IllegalStateException(root.optString("message").ifBlank { "列表加载失败" })
+        }
+        val data = root.optJSONObject("data") ?: JSONObject()
+        val list = data.optJSONArray("list") ?: org.json.JSONArray()
+        val users = buildList {
+            for (index in 0 until list.length()) {
+                val item = list.optJSONObject(index) ?: continue
+                val userMid = item.optLong("mid")
+                if (userMid <= 0L) continue
+                add(
+                    BiliRelationUser(
+                        mid = userMid,
+                        name = item.optString("uname", "未知用户"),
+                        face = item.optString("face").let { if (it.startsWith("//")) "https:$it" else it },
+                        sign = item.optString("sign"),
+                    ),
+                )
             }
         }
+        BiliRelationPage(
+            items = users,
+            total = data.optInt("total", users.size),
+        )
+    }
 
     fun hasLoginCookies(): Boolean = BiliAccountManager.isLoggedIn()
 
