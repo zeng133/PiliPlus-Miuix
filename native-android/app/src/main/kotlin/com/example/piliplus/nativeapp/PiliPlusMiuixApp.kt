@@ -53,6 +53,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -526,6 +527,12 @@ private fun NativeAccountSection(active: Boolean, onOpenRelation: (Long, Boolean
                     selectedTabIndex = loginMethods.indexOfFirst { it.first == loginMethod }.coerceAtLeast(0),
                     onTabSelected = { index -> loginMethod = loginMethods[index].first },
                     modifier = Modifier.fillMaxWidth(),
+                    colors = TabRowDefaults.tabRowColors(
+                        backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
+                        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        selectedBackgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                        selectedContentColor = MiuixTheme.colorScheme.onBackground,
+                    ),
                 )
                 when (loginMethod) {
                     "qr" -> NativeQrLoginScreen(
