@@ -713,7 +713,7 @@ private fun MinePreviewSection(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(data.items, key = { it.id }) { item ->
-                    MinePreviewCard(item = item, onClick = { onOpenItem(item) })
+                    MinePreviewCard(section = section, item = item, onClick = { onOpenItem(item) })
                 }
             }
         }
@@ -721,58 +721,96 @@ private fun MinePreviewSection(
 }
 
 @Composable
-private fun MinePreviewCard(item: MinePreviewItem, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.width(180.dp),
-        onClick = onClick,
-        cornerRadius = 14.dp,
-        showIndication = true,
+private fun MinePreviewCard(
+    section: MineSectionKey,
+    item: MinePreviewItem,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.width(180.dp).clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(modifier = Modifier.fillMaxWidth().height(110.dp)) {
-                if (item.cover.isNotBlank()) {
-                    AsyncImage(
-                        model = item.cover,
-                        contentDescription = item.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
+        Box(
+            modifier = Modifier.fillMaxWidth().height(110.dp)
+                .clip(RoundedCornerShape(12.dp)),
+        ) {
+            if (item.cover.isNotBlank()) {
+                AsyncImage(
+                    model = item.cover,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .background(MiuixTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = when (section) {
+                            MineSectionKey.FAVORITES -> MiuixIcons.Favorites
+                            MineSectionKey.HISTORY -> MiuixIcons.Recent
+                            MineSectionKey.LATER -> MiuixIcons.Playlist
+                            MineSectionKey.SUBSCRIPTIONS -> MiuixIcons.Contacts
+                        },
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Favorites,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-                if (item.badge.isNotBlank()) {
-                    Card(modifier = Modifier.align(Alignment.TopEnd).padding(5.dp), cornerRadius = 5.dp) {
-                        Text(
-                            item.badge,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                            style = MiuixTheme.textStyles.body2,
-                        )
-                    }
                 }
             }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(item.title, maxLines = 2, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
-                if (item.subtitle.isNotBlank()) {
+            if (item.badge.isNotBlank()) {
+                Card(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+                    cornerRadius = 5.dp,
+                ) {
                     Text(
-                        item.subtitle,
-                        maxLines = 1,
+                        item.badge,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                         style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
             }
+            if (item.progressLabel.isNotBlank()) {
+                Card(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp),
+                    cornerRadius = 5.dp,
+                ) {
+                    Text(
+                        item.progressLabel,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                }
+            }
+            item.progressFraction?.let { fraction ->
+                Box(
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .height(3.dp)
+                        .background(MiuixTheme.colorScheme.secondaryContainer),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(fraction).fillMaxHeight()
+                            .background(MiuixTheme.colorScheme.primary),
+                    )
+                }
+            }
+        }
+        Text(
+            item.title,
+            modifier = Modifier.padding(start = 2.dp),
+            maxLines = if (section == MineSectionKey.FAVORITES) 1 else 2,
+            style = MiuixTheme.textStyles.body1,
+            fontWeight = FontWeight.Medium,
+        )
+        if (section == MineSectionKey.FAVORITES && item.subtitle.isNotBlank()) {
+            Text(
+                item.subtitle,
+                modifier = Modifier.padding(start = 2.dp),
+                maxLines = 1,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
         }
     }
 }
