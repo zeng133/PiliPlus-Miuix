@@ -30,7 +30,7 @@ class HomeFeedRepository {
                 "brush" to freshIndex.toString(),
                 "feed_version" to "V8",
                 "fresh_idx" to freshIndex.toString(),
-                "fresh_type" to if (freshIndex == 0) "0" else "4",
+                "fresh_type" to "4",
                 "homepage_ver" to "1",
                 "ps" to "20",
                 "version" to "1",
