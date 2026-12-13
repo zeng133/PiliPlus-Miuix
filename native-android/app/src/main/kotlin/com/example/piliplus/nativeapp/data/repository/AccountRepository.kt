@@ -254,7 +254,26 @@ class AccountRepository {
             items = users,
             total = total,
             endpoint = if (tagId != null && !fans) "/x/relation/tag?tagid=$tagId" else "/x/relation/$endpoint",
-            responseMessage = root.optString("message", ""),
+            responseMessage = buildString {
+                append("code=").append(code)
+                append("；message=").append(root.optString("message").ifBlank { "(空)" })
+                append("；data类型=").append(
+                    when {
+                        root.isNull("data") -> "null"
+                        dataObject != null -> "object"
+                        root.optJSONArray("data") != null -> "array"
+                        else -> root.opt("data")?.javaClass?.simpleName ?: "unknown"
+                    },
+                )
+                if (dataObject != null) {
+                    val keys = dataObject.keys().asSequence().toList().sorted()
+                    append("；data字段=").append(keys.joinToString().ifBlank { "(无)" })
+                    append("；total=").append(dataObject.opt("total") ?: "(缺失)")
+                    append("；list数量=").append(list.length())
+                } else {
+                    append("；list数量=").append(list.length())
+                }
+            },
             cookieNames = cookieNames,
         )
     }
