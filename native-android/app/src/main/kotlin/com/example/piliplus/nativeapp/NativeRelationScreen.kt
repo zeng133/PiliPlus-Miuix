@@ -44,7 +44,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * FollowTypePage instead of being embedded in the Mine screen.
  */
 @Composable
-internal fun NativeMineRelationScreen(
+internal fun NativeFollowingScreen(mid: Long) {
+    NativeRelationListScreen(mid = mid, fans = false)
+}
+
+@Composable
+internal fun NativeFansScreen(mid: Long) {
+    NativeRelationListScreen(mid = mid, fans = true)
+}
+
+@Composable
+private fun NativeRelationListScreen(
     mid: Long,
     fans: Boolean,
 ) {
