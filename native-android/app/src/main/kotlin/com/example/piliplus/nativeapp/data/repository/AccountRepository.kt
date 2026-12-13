@@ -22,6 +22,12 @@ data class BiliRelationPage(
     val cookieNames: Set<String>,
 )
 
+data class BiliRelationTag(
+    val tagId: Int?,
+    val name: String,
+    val count: Int?,
+)
+
 data class BiliUser(
     val mid: Long,
     val name: String,
@@ -93,17 +99,61 @@ class AccountRepository {
         }
     }
 
+    fun accountCookieMid(): Long? =
+        BiliAccountManager.cookieJar.loginMid()
+
+    suspend fun loadFollowingTags(): List<BiliRelationTag> = withContext(Dispatchers.IO) {
+        val cookieJar = BiliAccountManager.cookieJar
+        val root = JSONObject(
+            BiliApiClient.get(
+                "https://api.bilibili.com/x/relation/tags",
+                referer = "https://www.bilibili.com",
+                extraHeaders = cookieJar.piliPlusAccountHeaders(accountCookieMid() ?: 0L),
+            ),
+        )
+        val code = root.optInt("code", -1)
+        if (code != 0) {
+            throw IllegalStateException(
+                root.optString("message").ifBlank { "关注分组加载失败（接口代码：$code）" },
+            )
+        }
+        val list = root.optJSONArray("data") ?: org.json.JSONArray()
+        buildList {
+            for (index in 0 until list.length()) {
+                val item = list.optJSONObject(index) ?: continue
+                val tagId = item.optInt("tagid").takeIf { it > 0 } ?: continue
+                add(
+                    BiliRelationTag(
+                        tagId = tagId,
+                        name = item.optString("name").ifBlank { "未命名分组" },
+                        count = item.optInt("count").takeIf { item.has("count") },
+                    ),
+                )
+            }
+        }
+    }
+
     suspend fun loadRelations(
         mid: Long,
         fans: Boolean,
         page: Int = 1,
         pageSize: Int = 20,
         orderType: String = "",
+        tagId: Int? = null,
     ): BiliRelationPage = withContext(Dispatchers.IO) {
-        // PiliPlus uses /x/relation/fans (not /followers) for the fans page.
-        val endpoint = if (fans) "fans" else "followings"
+        // FollowPage uses /followings for the default tab and /relation/tag
+        // for a custom group. FansPage uses its separate /relation/fans API.
+        val endpoint = when {
+            fans -> "fans"
+            tagId != null -> "tag"
+            else -> "followings"
+        }
         val actualOrderType = if (fans) "attention" else orderType
-        val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=$page&ps=$pageSize&order=desc&order_type=$actualOrderType"
+        val url = if (tagId != null && !fans) {
+            "https://api.bilibili.com/x/relation/tag?mid=$mid&tagid=$tagId&pn=$page&ps=$pageSize&order_type=$actualOrderType"
+        } else {
+            "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=$page&ps=$pageSize&order=desc&order_type=$actualOrderType"
+        }
         val cookieJar = BiliAccountManager.cookieJar
         val cookieNames = cookieJar.cookieNamesForBilibili()
         val accountHeaders = cookieJar.piliPlusAccountHeaders(mid)
@@ -120,10 +170,14 @@ class AccountRepository {
                 root.optString("message").ifBlank { "列表加载失败（接口代码：$code）" },
             )
         }
-        val data = root.optJSONObject("data")
-            ?: throw IllegalStateException("关系接口没有返回 data：${root.optString("message")}")
-        val list = data.optJSONArray("list")
-            ?: throw IllegalStateException("关系接口没有返回 list，可能是接口权限或响应格式发生变化")
+        val dataObject = root.optJSONObject("data")
+        val list = if (tagId != null && !fans) {
+            root.optJSONArray("data")
+                ?: throw IllegalStateException("关注分组接口没有返回数组 data")
+        } else {
+            dataObject?.optJSONArray("list")
+                ?: throw IllegalStateException("关系接口没有返回 data.list，响应格式可能已变化")
+        }
         val users = buildList {
             for (index in 0 until list.length()) {
                 val item = list.optJSONObject(index) ?: continue
@@ -140,7 +194,7 @@ class AccountRepository {
                 )
             }
         }
-        val total = data.optInt("total", users.size)
+        val total = dataObject?.optInt("total", users.size) ?: 0
         if (list.length() > 0 && users.isEmpty()) {
             throw IllegalStateException("接口返回了 ${list.length()} 条记录，但无法解析用户 UID")
         }
@@ -150,7 +204,7 @@ class AccountRepository {
         BiliRelationPage(
             items = users,
             total = total,
-            endpoint = "/x/relation/$endpoint",
+            endpoint = if (tagId != null && !fans) "/x/relation/tag?tagid=$tagId" else "/x/relation/$endpoint",
             responseMessage = root.optString("message", ""),
             cookieNames = cookieNames,
         )
