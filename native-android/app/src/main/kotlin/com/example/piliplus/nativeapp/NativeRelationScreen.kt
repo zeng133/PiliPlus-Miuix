@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +63,7 @@ private fun NativeRelationListScreen(
 ) {
     val repository = remember { AccountRepository() }
     val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
     val cachedUser = remember { repository.cachedCurrentUser() }
     val isOwner = cachedUser?.mid == mid
 
@@ -71,7 +73,7 @@ private fun NativeRelationListScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
-    var order by remember { mutableStateOf("desc") }
+    var order by remember { mutableStateOf("") }
     var retryCounter by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     val pullState = rememberPullToRefreshState()
@@ -116,9 +118,13 @@ private fun NativeRelationListScreen(
         }
     }
 
-    LaunchedEffect(gridState, mid, fans, order) {
+    LaunchedEffect(gridState, listState, mid, fans, order) {
         snapshotFlow {
-            gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (fans) {
+                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            } else {
+                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            }
         }.collect { lastVisible ->
             val currentSize = users.size
             val hasMore = if (total > 0) currentSize < total else currentSize > 0 && currentSize % 20 == 0
@@ -146,8 +152,8 @@ private fun NativeRelationListScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End,
             ) {
-                Button(onClick = { order = if (order == "desc") "attention" else "desc" }) {
-                    Text(if (order == "desc") "默认排序" else "最近关注")
+                Button(onClick = { order = if (order.isBlank()) "attention" else "" }) {
+                    Text(if (order.isBlank()) "最近关注" else "最常访问")
                 }
             }
         }
@@ -215,7 +221,7 @@ private fun NativeRelationListScreen(
                     }
                 } else {
                     LazyColumn(
-                        state = gridState,
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
