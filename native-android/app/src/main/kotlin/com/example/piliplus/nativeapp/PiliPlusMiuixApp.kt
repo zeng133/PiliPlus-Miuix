@@ -370,19 +370,7 @@ private fun NativeSettingsScreen(
                         Text(section.title, modifier = Modifier.weight(1f))
                         Checkbox(
                             state = if (section in visibleMineSections) ToggleableState.On else ToggleableState.Off,
-                            onClick = {
-                                val next = if (section in visibleMineSections) {
-                                    visibleMineSections.filterNot { it == section }
-                                } else {
-                                    visibleMineSections + section
-                                }.ifEmpty {
-                                    listOf(com.example.piliplus.nativeapp.data.repository.MineSectionKey.FAVORITES)
-                                }
-                                visibleMineSections = next
-                                minePreferences.edit()
-                                    .putString("sections", next.joinToString(",") { it.name })
-                                    .apply()
-                            },
+                            onClick = null,
                         )
                     }
                 }
