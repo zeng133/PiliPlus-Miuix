@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -29,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -37,6 +41,7 @@ import com.example.piliplus.nativeapp.data.model.PopularVideo
 import com.example.piliplus.nativeapp.data.repository.AccountRepository
 import com.example.piliplus.nativeapp.data.repository.BiliUser
 import com.example.piliplus.nativeapp.data.repository.HomeFeedRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -58,7 +63,10 @@ internal fun NativeHomeTopBar(
     onOpenMine: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        // The custom Scaffold top bar does not automatically consume status-bar insets.
+        modifier = Modifier.fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -103,6 +111,7 @@ internal fun NativeHomeTopBar(
 
 @Composable
 internal fun NativeHomeScreen(
+    modifier: Modifier = Modifier,
     onOpenVideo: (Long, String) -> Unit,
 ) {
     val repository = remember { HomeFeedRepository() }
@@ -130,6 +139,9 @@ internal fun NativeHomeScreen(
             videos = if (reset) result else videos + result
             page = nextPage
             canLoadMore = result.isNotEmpty()
+        } catch (cancelled: CancellationException) {
+            // Leaving the page cancels its LaunchedEffect; this is not a feed error.
+            throw cancelled
         } catch (exception: Exception) {
             error = exception.message ?: "首页内容加载失败"
         } finally {
@@ -169,7 +181,7 @@ internal fun NativeHomeScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         TabRow(
