@@ -71,8 +71,9 @@ private fun NativeRelationListScreen(
     val isOwner = cachedUser?.mid == mid || repository.accountCookieMid() == mid
 
     var users by remember { mutableStateOf<List<BiliRelationUser>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
+    var requestInProgress by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
@@ -84,6 +85,7 @@ private fun NativeRelationListScreen(
     }
     var selectedTagIndex by remember { mutableIntStateOf(0) }
     var tagsLoading by remember { mutableStateOf(false) }
+    var tagsLoaded by remember { mutableStateOf(false) }
     var tagsError by remember { mutableStateOf<String?>(null) }
     val selectedTagId = if (!fans && isOwner) {
         followingTags.getOrNull(selectedTagIndex)?.tagId
@@ -94,8 +96,9 @@ private fun NativeRelationListScreen(
     var refreshing by remember { mutableStateOf(false) }
 
     suspend fun loadPage(reset: Boolean) {
-        if (loading || loadingMore) return
+        if (requestInProgress) return
         if (!reset && !hasMore) return
+        requestInProgress = true
         if (reset) loading = true else loadingMore = true
         error = null
         try {
@@ -124,10 +127,12 @@ private fun NativeRelationListScreen(
         } finally {
             loading = false
             loadingMore = false
+            requestInProgress = false
         }
     }
 
     LaunchedEffect(mid, fans, isOwner) {
+        tagsLoaded = false
         if (!fans && isOwner) {
             tagsLoading = true
             tagsError = null
@@ -145,9 +150,13 @@ private fun NativeRelationListScreen(
                 tagsLoading = false
             }
         }
+        // On the owner's Follow page, fetch the group metadata first. The
+        // initial followings request used to race this request on page entry.
+        tagsLoaded = true
     }
 
-    LaunchedEffect(mid, fans, order, selectedTagId, retryCounter) {
+    LaunchedEffect(mid, fans, isOwner, order, selectedTagId, retryCounter, tagsLoaded) {
+        if (!fans && isOwner && !tagsLoaded) return@LaunchedEffect
         users = emptyList()
         page = 0
         total = 0
@@ -229,14 +238,14 @@ private fun NativeRelationListScreen(
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = { refreshing = true },
-                enabled = !loading && !loadingMore,
+                enabled = !loading && !loadingMore && tagsLoaded,
             ) {
                 Text(if (refreshing) "刷新中…" else "刷新")
             }
         }
 
         when {
-            users.isEmpty() && loading -> {
+            users.isEmpty() && (loading || (!fans && isOwner && !tagsLoaded)) -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("正在加载…", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
