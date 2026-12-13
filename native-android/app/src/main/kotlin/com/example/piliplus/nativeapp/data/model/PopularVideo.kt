@@ -6,6 +6,8 @@ data class PopularVideo(
     val owner: String,
     val playCount: Long,
     val durationSeconds: Int,
+    val cover: String = "",
+    val bvid: String = "",
 ) {
     val playCountText: String
         get() = when {
