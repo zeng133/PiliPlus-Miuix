@@ -33,7 +33,13 @@ class PopularVideoRepository {
                             owner = owner?.optString("name").orEmpty(),
                             playCount = stat?.optLong("view") ?: 0L,
                             durationSeconds = item.optInt("duration"),
-                            cover = item.optString("pic").let { if (it.startsWith("//")) "https:$it" else it },
+                            cover = item.optString("pic").let { cover ->
+                                when {
+                                    cover.startsWith("//") -> "https:$cover"
+                                    cover.startsWith("http://") -> cover.replaceFirst("http://", "https://")
+                                    else -> cover
+                                }
+                            },
                             bvid = item.optString("bvid"),
                         ),
                     )
