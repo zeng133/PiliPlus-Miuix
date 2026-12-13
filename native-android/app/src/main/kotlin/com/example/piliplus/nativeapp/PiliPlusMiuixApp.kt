@@ -1,6 +1,7 @@
 package com.example.piliplus.nativeapp
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -34,7 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.piliplus.nativeapp.data.model.PopularVideo
-import com.example.piliplus.nativeapp.data.repository.PopularVideoRepository
+import com.example.piliplus.nativeapp.data.repository.AccountRepository
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import top.yukonga.miuix.kmp.basic.Button
@@ -76,6 +77,7 @@ private sealed interface AppRoute : NavKey {
     data object Root : AppRoute
     data object Search : AppRoute
     data class Video(val aid: Long, val bvid: String) : AppRoute
+    data class Relations(val mid: Long, val fans: Boolean) : AppRoute
 }
 
 @Composable
@@ -85,9 +87,14 @@ fun PiliPlusMiuixApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     val backStack = remember { navBackStackOf(AppRoute.Root) }
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
-    var mineSubPageTitle by remember { mutableStateOf<String?>(null) }
-    var mineSubPageBack by remember { mutableStateOf<() -> Unit>({}) }
     val openVideo: (Long, String) -> Unit = { aid, bvid -> backStack.add(AppRoute.Video(aid, bvid)) }
+    val openRelations: (Long, Boolean) -> Unit = { mid, fans ->
+        backStack.add(AppRoute.Relations(mid, fans))
+    }
+
+    BackHandler(enabled = backStack.lastOrNull() == AppRoute.Root && selectedTab != 0) {
+        selectedTab = 0
+    }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
         val items = listOf(
@@ -99,40 +106,38 @@ fun PiliPlusMiuixApp() {
             containerColor = MiuixTheme.colorScheme.surface,
             topBar = {
                 val route = backStack.lastOrNull()
-                val isMineSubPage = route == AppRoute.Root && selectedTab == 2 && mineSubPageTitle != null
-                val isChild = route !is AppRoute.Root || isMineSubPage
-                val title = when (route) {
-                    AppRoute.Search -> "搜索"
-                    is AppRoute.Video -> "视频详情"
-                    else -> mineSubPageTitle ?: when (selectedTab) {
-                        0 -> "推荐"
-                        1 -> "设置"
-                        else -> "我的"
-                    }
-                }
-                SmallTopAppBar(
-                    title = title,
-                    navigationIcon = if (isChild) {
-                        { BackNavigationIcon(onClick = {
-                            if (route == AppRoute.Root && isMineSubPage) mineSubPageBack()
-                            else if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                        }) }
-                    } else ({ }),
-                    actions = {
-                        if (route == AppRoute.Root && selectedTab == 0) {
-                            IconButton(onClick = { backStack.add(AppRoute.Search) }) {
-                                Icon(
-                                    imageVector = MiuixIcons.Basic.Search,
-                                    contentDescription = "搜索",
-                                    tint = MiuixTheme.colorScheme.onBackground,
-                                )
-                            }
+                if (route == AppRoute.Root && selectedTab == 0) {
+                    NativeHomeTopBar(
+                        user = AccountRepository().cachedCurrentUser(),
+                        onOpenSearch = { backStack.add(AppRoute.Search) },
+                        onOpenMine = { selectedTab = 2 },
+                    )
+                } else {
+                    val title = when (route) {
+                        AppRoute.Search -> "搜索"
+                        is AppRoute.Video -> "视频详情"
+                        is AppRoute.Relations -> if (route.fans) "我的粉丝" else "我的关注"
+                        else -> when (selectedTab) {
+                            0 -> "首页"
+                            1 -> "设置"
+                            else -> "我的"
                         }
-                    },
-                )
+                    }
+                    val isChild = route !is AppRoute.Root
+                    SmallTopAppBar(
+                        title = title,
+                        navigationIcon = if (isChild) {
+                            {
+                                BackNavigationIcon(onClick = {
+                                    if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                                })
+                            }
+                        } else ({ }),
+                    )
+                }
             },
             bottomBar = {
-                if (backStack.lastOrNull() == AppRoute.Root && mineSubPageTitle == null) {
+                if (backStack.lastOrNull() == AppRoute.Root) {
                     FloatingNavigationBar {
                         items.forEachIndexed { index, item ->
                             FloatingNavigationBarItem(
@@ -162,7 +167,7 @@ fun PiliPlusMiuixApp() {
                         MiuixPageSurface {
                             Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
                             when (selectedTab) {
-                                0 -> NativeHomeScreen(onOpenVideo = openVideo, onOpenSearch = { backStack.add(AppRoute.Search) })
+                                0 -> NativeHomeScreen(onOpenVideo = openVideo)
                                 1 -> NativeSettingsScreen(
                                     darkMode = darkMode,
                                     onDarkModeChanged = {
@@ -172,10 +177,7 @@ fun PiliPlusMiuixApp() {
                                 )
                                 2 -> NativeMineScreen(
                                     active = true,
-                                    onSubPageChanged = { title, back ->
-                                        mineSubPageTitle = title
-                                        mineSubPageBack = back
-                                    },
+                                    onOpenRelations = openRelations,
                                     onOpenSearch = { backStack.add(AppRoute.Search) },
                                     onOpenSettings = { selectedTab = 1 },
                                     onToggleTheme = {
@@ -205,6 +207,14 @@ fun PiliPlusMiuixApp() {
                             )
                         }
                     }
+                    entry<AppRoute.Relations> { relation ->
+                        MiuixPageSurface {
+                            NativeMineRelationScreen(
+                                mid = relation.mid,
+                                fans = relation.fans,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -218,78 +228,6 @@ private fun MiuixPageSurface(content: @Composable () -> Unit) {
         color = MiuixTheme.colorScheme.surface,
     ) {
         content()
-    }
-}
-
-@Composable
-private fun NativeHomeScreen(onOpenVideo: (Long, String) -> Unit, onOpenSearch: () -> Unit) {
-    val repository = remember { PopularVideoRepository() }
-    val scope = rememberCoroutineScope()
-    var videos by remember { mutableStateOf<List<PopularVideo>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    fun refresh() {
-        if (loading) return
-        loading = true
-        error = null
-        scope.launch {
-            try {
-                videos = repository.load()
-            } catch (exception: Exception) {
-                error = exception.message ?: "加载失败"
-            } finally {
-                loading = false
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) { refresh() }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        when {
-            loading && videos.isEmpty() -> Text("正在加载推荐内容…")
-            error != null && videos.isEmpty() -> {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text("加载失败", style = MiuixTheme.textStyles.title3)
-                        Text(error.orEmpty(), style = MiuixTheme.textStyles.body2)
-                        Button(onClick = { refresh() }) { Text("重试") }
-                    }
-                }
-            }
-            videos.isEmpty() -> Text("暂无内容")
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(videos, key = { it.aid }) { video ->
-                    Card(modifier = Modifier.fillMaxWidth().clickable { onOpenVideo(video.aid, "") }) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(video.title, style = MiuixTheme.textStyles.body1)
-                            Text(
-                                listOf(video.owner, video.playCountText, video.durationText)
-                                    .filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (error != null && videos.isNotEmpty()) {
-            Text("刷新失败：${error.orEmpty()}", style = MiuixTheme.textStyles.body2)
-        }
     }
 }
 
