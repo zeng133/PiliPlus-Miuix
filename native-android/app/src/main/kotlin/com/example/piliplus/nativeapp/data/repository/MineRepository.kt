@@ -58,7 +58,7 @@ class MineRepository {
                 val visibility = when {
                     attr < 0 -> ""
                     (attr and 1) == 0 -> "公开"
-                    else -> "私有"
+                    else -> "私密"
                 }
                 add(
                     MinePreviewItem(
@@ -140,7 +140,7 @@ class MineRepository {
                 val progress = item.optInt("progress")
                 val duration = item.optInt("duration")
                 val rights = item.optJSONObject("rights") ?: JSONObject()
-                val charging = item.optJSONObject("charging_pay")?.optInt("level", 0)?.let { it > 0 } == true
+                val charging = item.optJSONObject("charging_pay")?.has("level") == true
                 val pgcLabel = item.optString("pgc_label")
                 val isPugv = item.optBoolean("is_pugv", false)
                 val badge = when {
@@ -193,7 +193,7 @@ class MineRepository {
                 val typeLabel = when (type) {
                     11 -> "收藏夹"
                     21 -> "合集"
-                    else -> "订阅"
+                    else -> "其它($type)"
                 }
                 add(
                     MinePreviewItem(
