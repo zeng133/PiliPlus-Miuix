@@ -31,6 +31,14 @@ data class BiliUser(
 )
 
 class AccountRepository {
+    companion object {
+        @Volatile
+        private var cachedUser: BiliUser? = null
+    }
+
+    /** Returns the last verified account immediately when the Mine page is recreated. */
+    fun cachedCurrentUser(): BiliUser? = cachedUser
+
     suspend fun verifyCurrentAccount(): BiliUser = withContext(Dispatchers.IO) {
         val root = JSONObject(BiliApiClient.get("https://api.bilibili.com/x/web-interface/nav"))
         val code = root.optInt("code", -1)
@@ -40,6 +48,7 @@ class AccountRepository {
         val data = root.optJSONObject("data")
             ?: throw IllegalStateException("账号接口没有返回用户数据")
         if (!data.optBoolean("isLogin", false)) {
+            cachedUser = null
             throw IllegalStateException("Cookie 无效或已过期，请重新导入")
         }
 
@@ -70,7 +79,9 @@ class AccountRepository {
             vipDueDate = data.optLong("vipDueDate"),
             vipType = data.optInt("vipType"),
             officialDesc = data.optJSONObject("officialVerify")?.optString("desc").orEmpty(),
-        )
+        ).also { verifiedUser ->
+            cachedUser = verifiedUser
+        }
     }
 
     suspend fun loadRelations(mid: Long, fans: Boolean): List<BiliRelationUser> =
@@ -92,6 +103,14 @@ class AccountRepository {
         }
 
     fun hasLoginCookies(): Boolean = BiliAccountManager.isLoggedIn()
-    fun importCookie(cookie: String) = BiliAccountManager.importCookie(cookie)
-    fun logout() = BiliAccountManager.logout()
+
+    fun importCookie(cookie: String) {
+        BiliAccountManager.importCookie(cookie)
+        cachedUser = null
+    }
+
+    fun logout() {
+        BiliAccountManager.logout()
+        cachedUser = null
+    }
 }
