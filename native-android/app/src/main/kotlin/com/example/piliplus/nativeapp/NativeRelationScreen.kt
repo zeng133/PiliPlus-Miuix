@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as columnItems
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -85,8 +87,8 @@ private fun NativeRelationListScreen(
                 mid = mid,
                 fans = fans,
                 page = nextPage,
-                pageSize = 50,
-                order = order,
+                pageSize = 20,
+                orderType = order,
             )
             users = if (reset) result.items else users + result.items
             total = result.total
@@ -119,7 +121,7 @@ private fun NativeRelationListScreen(
             gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
         }.collect { lastVisible ->
             val currentSize = users.size
-            val hasMore = if (total > 0) currentSize < total else currentSize > 0 && currentSize % 50 == 0
+            val hasMore = if (total > 0) currentSize < total else currentSize > 0 && currentSize % 20 == 0
             if (
                 lastVisible >= 0 &&
                 currentSize > 0 &&
@@ -180,33 +182,64 @@ private fun NativeRelationListScreen(
                 }
             }
             else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(users, key = { it.mid }) { user ->
-                        RelationUserCard(user = user, fans = fans, showFollowState = !fans && isOwner)
-                    }
-                    if (loadingMore) {
-                        item {
-                            Text(
-                                "正在加载更多…",
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
+                if (fans) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(users, key = { it.mid }) { user ->
+                            RelationUserCard(user = user, fans = true, showFollowState = false)
+                        }
+                        if (loadingMore) {
+                            item {
+                                Text(
+                                    "正在加载更多…",
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                        if (error != null) {
+                            item {
+                                Text(
+                                    "加载更多失败：${error.orEmpty()}",
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    color = MiuixTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
-                    if (error != null) {
-                        item {
-                            Text(
-                                "加载更多失败：${error.orEmpty()}",
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                color = MiuixTheme.colorScheme.error,
-                            )
+                } else {
+                    LazyColumn(
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        columnItems(users, key = { it.mid }) { user ->
+                            FollowingUserRow(user = user, showFollowState = isOwner)
+                        }
+                        if (loadingMore) {
+                            item {
+                                Text(
+                                    "正在加载更多…",
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                        if (error != null) {
+                            item {
+                                Text(
+                                    "加载更多失败：${error.orEmpty()}",
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    color = MiuixTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
                 }
@@ -256,6 +289,47 @@ private fun RelationUserCard(
                         else -> "关注"
                     },
                     maxLines = 1,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowingUserRow(
+    user: BiliRelationUser,
+    showFollowState: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AsyncImage(
+            model = user.face,
+            contentDescription = user.name,
+            modifier = Modifier.size(46.dp).clip(CircleShape),
+            contentScale = ContentScale.Crop,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(user.name, maxLines = 1, style = MiuixTheme.textStyles.body1)
+            Text(
+                user.sign.ifBlank { "UID：${user.mid}" },
+                maxLines = 1,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        if (showFollowState) {
+            Card(cornerRadius = 14.dp) {
+                Text(
+                    if (user.attribute == -1) "关注" else "已关注",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
