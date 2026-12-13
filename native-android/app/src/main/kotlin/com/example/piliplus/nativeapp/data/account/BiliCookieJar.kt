@@ -123,6 +123,10 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
         cookies.values.firstOrNull { it.name == "bili_jct" }?.value
     }
 
+    fun loginMid(): Long? = synchronized(lock) {
+        cookies.values.firstOrNull { it.name == "DedeUserID" }?.value?.toLongOrNull()
+    }
+
     /** The same account headers injected by PiliPlus's Dio AccountManager. */
     fun piliPlusAccountHeaders(mid: Long): Map<String, String> {
         val accountMid = synchronized(lock) {
