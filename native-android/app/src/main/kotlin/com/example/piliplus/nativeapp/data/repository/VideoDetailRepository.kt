@@ -111,7 +111,7 @@ class VideoDetailRepository {
                 }
             }
             val dash = data.optJSONObject("dash")
-            if (dash != null && dash.optJSONArray("video")?.length() ?: 0 > 0) {
+            if (dash != null && (dash.optJSONArray("video")?.length() ?: 0) > 0) {
                 lastMessage = "B站仅返回 DASH 分离音视频流，当前播放器尚未完成 DASH 合流，已避免播放无声视频"
             }
         }
