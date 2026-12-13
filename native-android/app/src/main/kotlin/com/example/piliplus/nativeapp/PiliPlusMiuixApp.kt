@@ -104,6 +104,8 @@ fun PiliPlusMiuixApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     val backStack = remember { navBackStackOf(AppRoute.Root) }
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
+    var mineSubPageTitle by remember { mutableStateOf<String?>(null) }
+    var mineSubPageBack by remember { mutableStateOf<() -> Unit>({}) }
     val openVideo: (Long, String) -> Unit = { aid, bvid -> backStack.add(AppRoute.Video(aid, bvid)) }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
@@ -115,11 +117,12 @@ fun PiliPlusMiuixApp() {
         Scaffold(
             topBar = {
                 val route = backStack.lastOrNull()
-                val isChild = route !is AppRoute.Root
+                val isMineSubPage = route == AppRoute.Root && selectedTab == 2 && mineSubPageTitle != null
+                val isChild = route !is AppRoute.Root || isMineSubPage
                 val title = when (route) {
                     AppRoute.Search -> "搜索"
                     is AppRoute.Video -> "视频详情"
-                    else -> when (selectedTab) {
+                    else -> mineSubPageTitle ?: when (selectedTab) {
                         0 -> "推荐"
                         1 -> "设置"
                         else -> "我的"
@@ -128,7 +131,10 @@ fun PiliPlusMiuixApp() {
                 SmallTopAppBar(
                     title = title,
                     navigationIcon = if (isChild) {
-                        { BackNavigationIcon(onClick = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }) }
+                        { BackNavigationIcon(onClick = {
+                            if (route == AppRoute.Root && isMineSubPage) mineSubPageBack()
+                            else if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        }) }
                     } else ({ }),
                     actions = {
                         if (route == AppRoute.Root && selectedTab == 0) {
@@ -138,7 +144,7 @@ fun PiliPlusMiuixApp() {
                 )
             },
             bottomBar = {
-                if (backStack.lastOrNull() == AppRoute.Root) {
+                if (backStack.lastOrNull() == AppRoute.Root && mineSubPageTitle == null) {
                     FloatingNavigationBar {
                         items.forEachIndexed { index, item ->
                             FloatingNavigationBarItem(
@@ -168,7 +174,13 @@ fun PiliPlusMiuixApp() {
                                         appearancePrefs.edit().putBoolean("dark_mode", it).apply()
                                     },
                                 )
-                                2 -> NativeMineScreen(active = true)
+                                2 -> NativeMineScreen(
+                                    active = true,
+                                    onSubPageChanged = { title, back ->
+                                        mineSubPageTitle = title
+                                        mineSubPageBack = back
+                                    },
+                                )
                             }
                         }
                     }
@@ -308,8 +320,13 @@ private fun NativeSettingsScreen(
 }
 
 @Composable
-private fun NativeMineScreen(active: Boolean) {
+private fun NativeMineScreen(active: Boolean, onSubPageChanged: (String?, () -> Unit) -> Unit) {
     var relationPage by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
+    LaunchedEffect(relationPage) {
+        val page = relationPage
+        if (page == null) onSubPageChanged(null) {}
+        else onSubPageChanged(if (page.second) "粉丝" else "关注") { relationPage = null }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         // Keep the account section composed behind the relation page. This preserves
         // the verified BiliUser state when returning from following/follower lists.
@@ -354,10 +371,6 @@ private fun NativeRelationScreen(mid: Long, fans: Boolean, onBack: () -> Unit) {
         }
     }
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BackNavigationIcon(onClick = onBack)
-            Text(if (fans) "粉丝" else "关注", style = MiuixTheme.textStyles.title1)
-        }
         when {
             loading -> Text("正在加载…")
             error != null -> Text("加载失败：${error.orEmpty()}")
