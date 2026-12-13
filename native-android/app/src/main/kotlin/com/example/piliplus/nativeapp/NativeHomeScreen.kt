@@ -25,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -39,7 +38,6 @@ import com.example.piliplus.nativeapp.data.repository.AccountRepository
 import com.example.piliplus.nativeapp.data.repository.BiliUser
 import com.example.piliplus.nativeapp.data.repository.HomeFeedRepository
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -106,7 +104,6 @@ internal fun NativeHomeScreen(
     onOpenVideo: (Long, String) -> Unit,
 ) {
     val repository = remember { HomeFeedRepository() }
-    val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
     val pullState = rememberPullToRefreshState()
 
@@ -148,7 +145,10 @@ internal fun NativeHomeScreen(
     }
 
     LaunchedEffect(refreshing) {
-        if (refreshing) loadPage(reset = true)
+        if (refreshing) {
+            loadPage(reset = true)
+            refreshing = false
+        }
     }
 
     LaunchedEffect(gridState, selectedTab) {
