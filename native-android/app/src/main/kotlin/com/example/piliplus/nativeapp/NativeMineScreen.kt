@@ -103,7 +103,7 @@ internal fun NativeMineScreen(
             user = accountRepository.verifyCurrentAccount()
             loginPanelVisible = false
             cookieInput = ""
-            accountMessage = "账号验证成功"
+            accountMessage = null
         } catch (e: Exception) {
             user = null
             accountMessage = e.message ?: "账号验证失败"
