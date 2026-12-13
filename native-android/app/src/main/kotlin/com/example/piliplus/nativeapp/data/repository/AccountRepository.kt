@@ -127,7 +127,7 @@ class AccountRepository {
             )
         }
         val root = JSONObject(
-            BiliApiClient.get(
+            BiliApiClient.getSuspending(
                 tagsUrl.toString(),
                 referer = "https://www.bilibili.com",
                 extraHeaders = cookieJar.piliPlusAccountHeaders(loginMid),
@@ -207,7 +207,7 @@ class AccountRepository {
         }
         val accountHeaders = cookieJar.piliPlusAccountHeaders(loginMid)
         val root = JSONObject(
-            BiliApiClient.get(
+            BiliApiClient.getSuspending(
                 url,
                 referer = "https://www.bilibili.com",
                 extraHeaders = accountHeaders,
