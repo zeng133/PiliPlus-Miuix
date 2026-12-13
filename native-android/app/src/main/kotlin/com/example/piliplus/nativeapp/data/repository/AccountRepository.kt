@@ -106,24 +106,31 @@ class AccountRepository {
     suspend fun loadFollowingTags(): List<BiliRelationTag> = withContext(Dispatchers.IO) {
         val cookieJar = BiliAccountManager.cookieJar
         val loginMid = cookieJar.loginMid()
+        val savedNames = cookieJar.storedCookieNames()
+        val requestNames = cookieJar.cookieNamesForBilibili()
         if (!cookieJar.hasLoginCookies() || loginMid == null) {
             throw IllegalStateException(
-                "本机未找到可用于 Bilibili API 的 SESSDATA / DedeUserID，请重新扫码登录",
+                "原生账号缺少登录 Cookie。账号 UID=" + (loginMid ?: "未知") +
+                    "；本地已保存 Cookie=" +
+                    savedNames.sorted().joinToString().ifBlank { "无" } +
+                    "；可用于 api.bilibili.com 的 Cookie=" +
+                    requestNames.sorted().joinToString().ifBlank { "无" } +
+                    "。请重新扫码登录。",
             )
         }
         val tagsUrl = "https://api.bilibili.com/x/relation/tags".toHttpUrl()
-        val cookieHeader = cookieJar.cookieHeaderFor(tagsUrl)
-        if (cookieHeader.isBlank()) {
+        if (cookieJar.cookieHeaderFor(tagsUrl).isBlank()) {
             throw IllegalStateException(
-                "账号 Cookie 已保存，但没有匹配 api.bilibili.com 的 Cookie，请重新登录",
+                "账号 Cookie 已保存，但 CookieJar 无法将它们匹配到 api.bilibili.com。" +
+                    "本地保存=" + savedNames.sorted().joinToString() +
+                    "；请求可用=" + requestNames.sorted().joinToString().ifBlank { "无" },
             )
         }
         val root = JSONObject(
             BiliApiClient.get(
                 tagsUrl.toString(),
                 referer = "https://www.bilibili.com",
-                extraHeaders = cookieJar.piliPlusAccountHeaders(loginMid) +
-                    mapOf("Cookie" to cookieHeader),
+                extraHeaders = cookieJar.piliPlusAccountHeaders(loginMid),
             ),
         )
         val code = root.optInt("code", -1)
@@ -171,9 +178,16 @@ class AccountRepository {
         }
         val cookieJar = BiliAccountManager.cookieJar
         val loginMid = cookieJar.loginMid()
+        val storedCookieNames = cookieJar.storedCookieNames()
+        val cookieNames = cookieJar.cookieNamesForBilibili()
         if (!cookieJar.hasLoginCookies() || loginMid == null) {
             throw IllegalStateException(
-                "当前原生账号没有完整登录 Cookie（SESSDATA / DedeUserID）。请重新扫码登录后再加载关注/粉丝",
+                "原生账号没有完整登录 Cookie。账号 UID=" + (loginMid ?: "未知") +
+                    "；已保存 Cookie=" +
+                    storedCookieNames.sorted().joinToString().ifBlank { "无" } +
+                    "；API 可用 Cookie=" +
+                    cookieNames.sorted().joinToString().ifBlank { "无" } +
+                    "。请重新扫码登录。",
             )
         }
         if (loginMid != mid) {
@@ -182,15 +196,16 @@ class AccountRepository {
                     "。请切换到对应账号后重试",
             )
         }
-        val cookieNames = cookieJar.cookieNamesForBilibili()
-        val cookieHeader = cookieJar.cookieHeaderFor(url.toHttpUrl())
-        if (cookieHeader.isBlank()) {
+        val relationUrl = url.toHttpUrl()
+        if (cookieJar.cookieHeaderFor(relationUrl).isBlank()) {
             throw IllegalStateException(
-                "已保存登录凭证，但请求 api.bilibili.com 时没有可发送的 Cookie，请重新登录",
+                "登录 Cookie 已保存，但 CookieJar 未匹配到 api.bilibili.com 请求。" +
+                    "已保存 Cookie=" + storedCookieNames.sorted().joinToString() +
+                    "；API 可用 Cookie=" +
+                    cookieNames.sorted().joinToString().ifBlank { "无" },
             )
         }
-        val accountHeaders = cookieJar.piliPlusAccountHeaders(loginMid) +
-            mapOf("Cookie" to cookieHeader)
+        val accountHeaders = cookieJar.piliPlusAccountHeaders(loginMid)
         val root = JSONObject(
             BiliApiClient.get(
                 url,
