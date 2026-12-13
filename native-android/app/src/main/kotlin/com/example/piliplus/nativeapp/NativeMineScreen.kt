@@ -98,11 +98,14 @@ internal fun NativeMineScreen(
     val scope = rememberCoroutineScope()
     val scrollState = rememberLazyListState()
 
-    var user by remember { mutableStateOf<BiliUser?>(null) }
+    // NativeMineScreen is removed from composition when switching bottom tabs.
+    // Seed it from the app-scoped account cache so returning to Mine never flashes
+    // the initial "loading account" state or repeats the initial nav verification.
+    var user by remember { mutableStateOf(accountRepository.cachedCurrentUser()) }
     var accountLoading by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     val pullToRefreshState = rememberPullToRefreshState()
-    var initialVerifyDone by remember { mutableStateOf(false) }
+    var initialVerifyDone by remember { mutableStateOf(user != null) }
     var loginPanelVisible by remember { mutableStateOf(false) }
     var loginMethod by remember { mutableStateOf("password") }
     var cookieInput by remember { mutableStateOf("") }
@@ -124,7 +127,9 @@ internal fun NativeMineScreen(
             cookieInput = ""
             accountMessage = null
         } catch (e: Exception) {
-            user = null
+            // Keep the last verified profile on transient network/API errors.
+            // A confirmed logged-out response clears the repository cache itself.
+            user = accountRepository.cachedCurrentUser()
             accountMessage = e.message ?: "账号验证失败"
         } finally {
             accountLoading = false
