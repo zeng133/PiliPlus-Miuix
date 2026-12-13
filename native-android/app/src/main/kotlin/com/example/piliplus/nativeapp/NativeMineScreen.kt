@@ -74,7 +74,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun NativeMineScreen(
     active: Boolean,
-    onSubPageChanged: (String?, () -> Unit) -> Unit,
+    onOpenRelations: (Long, Boolean) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleTheme: () -> Unit,
@@ -111,8 +111,6 @@ internal fun NativeMineScreen(
     var cookieInput by remember { mutableStateOf("") }
     var accountMessage by remember { mutableStateOf<String?>(null) }
     var pageMessage by remember { mutableStateOf<String?>(null) }
-    var relationPage by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
-    var relationRefreshKey by remember { mutableStateOf(0) }
 
     val sectionData = remember { mutableStateMapOf<MineSectionKey, MineSectionData>() }
     val sectionLoading = remember { mutableStateMapOf<MineSectionKey, Boolean>() }
@@ -203,14 +201,6 @@ internal fun NativeMineScreen(
         }
     }
 
-    LaunchedEffect(relationPage, relationRefreshKey) {
-        val page = relationPage
-        if (page == null) onSubPageChanged(null) {}
-        else onSubPageChanged(if (page.second) "粉丝" else "关注") {
-            relationPage = null
-        }
-    }
-
     suspend fun openSection(section: MineSectionKey) {
         val sectionIndex = visibleSections.indexOf(section)
         if (sectionIndex < 0) {
@@ -225,7 +215,7 @@ internal fun NativeMineScreen(
         PullToRefresh(
             isRefreshing = isRefreshing,
             onRefresh = { isRefreshing = true },
-            modifier = if (relationPage == null) Modifier.fillMaxSize() else Modifier.size(0.dp),
+            modifier = Modifier.fillMaxSize(),
             pullToRefreshState = pullToRefreshState,
         ) {
             LazyColumn(
@@ -262,10 +252,10 @@ internal fun NativeMineScreen(
                         }
                     },
                     onFollowing = {
-                        user?.let { relationPage = it.mid to false }
+                        user?.let { onOpenRelations(it.mid, false) }
                     },
                     onFollowers = {
-                        user?.let { relationPage = it.mid to true }
+                        user?.let { onOpenRelations(it.mid, true) }
                     },
                     onDynamics = {
                         pageMessage = "动态页面尚未迁移"
@@ -407,12 +397,6 @@ internal fun NativeMineScreen(
         }
         }
 
-        relationPage?.let { page ->
-            NativeMineRelationScreen(
-                mid = page.first,
-                fans = page.second,
-            )
-        }
     }
 }
 
@@ -889,71 +873,6 @@ private fun MineLoginPanel(
             }
             message?.let {
                 Text(it, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun NativeMineRelationScreen(mid: Long, fans: Boolean) {
-    val repository = remember { AccountRepository() }
-    var users by remember { mutableStateOf<List<BiliRelationUser>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(mid, fans) {
-        loading = true
-        error = null
-        try {
-            users = repository.loadRelations(mid, fans)
-        } catch (e: Exception) {
-            error = e.message ?: "加载失败"
-        } finally {
-            loading = false
-        }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        when {
-            loading -> Text("正在加载…")
-            error != null -> Text("加载失败：${error.orEmpty()}", color = MiuixTheme.colorScheme.error)
-            users.isEmpty() -> Text("暂无数据")
-            else -> LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(users, key = { it.mid }) { item ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            AsyncImage(
-                                model = item.face,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp).clip(CircleShape),
-                                contentScale = ContentScale.Crop,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(item.name, style = MiuixTheme.textStyles.body1)
-                                if (item.sign.isNotBlank()) Text(
-                                    item.sign,
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                                Text(
-                                    "UID：${item.mid}",
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }
