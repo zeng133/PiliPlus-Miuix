@@ -26,18 +26,25 @@ object BiliApiClient {
             .apply { if (jar != null) cookieJar(jar) }
             .build()
 
-    fun get(url: String, referer: String = "https://www.bilibili.com/"): String {
-        val request = Request.Builder()
+    fun get(
+        url: String,
+        referer: String = "https://www.bilibili.com/",
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): String {
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json, text/plain, */*")
             .header("Referer", referer)
-            .get()
-            .build()
+        extraHeaders.forEach { (name, value) -> builder.header(name, value) }
+        val request = builder.get().build()
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw BiliHttpException("HTTP ${response.code}")
+                val responseBody = response.body?.string().orEmpty().take(600)
+                throw BiliHttpException(
+                    "HTTP ${response.code} ${response.message}: ${responseBody.ifBlank { "服务器未返回错误详情" }}",
+                )
             }
             return response.body?.string()
                 ?: throw BiliHttpException("服务器返回空响应")
