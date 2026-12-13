@@ -11,6 +11,7 @@ data class BiliRelationUser(
     val name: String,
     val face: String,
     val sign: String,
+    val attribute: Int = 0,
 )
 
 data class BiliRelationPage(
@@ -93,12 +94,12 @@ class AccountRepository {
         mid: Long,
         fans: Boolean,
         page: Int = 1,
-        pageSize: Int = 50,
-        order: String = "desc",
+        pageSize: Int = 20,
+        orderType: String = "",
     ): BiliRelationPage = withContext(Dispatchers.IO) {
         val endpoint = if (fans) "followers" else "followings"
-        val actualOrder = if (fans) "attention" else order
-        val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=$page&ps=$pageSize&order=$actualOrder"
+        val actualOrderType = if (fans) "attention" else orderType
+        val url = "https://api.bilibili.com/x/relation/$endpoint?vmid=$mid&pn=$page&ps=$pageSize&order=desc&order_type=$actualOrderType"
         val root = JSONObject(BiliApiClient.get(url))
         if (root.optInt("code", -1) != 0) {
             throw IllegalStateException(root.optString("message").ifBlank { "列表加载失败" })
@@ -116,6 +117,7 @@ class AccountRepository {
                         name = item.optString("uname", "未知用户"),
                         face = item.optString("face").let { if (it.startsWith("//")) "https:$it" else it },
                         sign = item.optString("sign"),
+                        attribute = item.optInt("attribute"),
                     ),
                 )
             }
