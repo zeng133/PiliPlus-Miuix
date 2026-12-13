@@ -119,6 +119,37 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
         cookies.values.firstOrNull { it.name == "bili_jct" }?.value
     }
 
+    /** The same account headers injected by PiliPlus's Dio AccountManager. */
+    fun piliPlusAccountHeaders(mid: Long): Map<String, String> {
+        val accountMid = synchronized(lock) {
+            cookies.values.firstOrNull { it.name == "DedeUserID" }?.value
+        }.orEmpty().ifBlank { mid.toString() }
+        val auroraEid = accountMid.toByteArray(Charsets.US_ASCII).mapIndexed { index, byte ->
+            (byte.toInt() xor AURORA_KEY[index % AURORA_KEY.length].code).toByte()
+        }.toByteArray().let { bytes ->
+            android.util.Base64.encodeToString(
+                bytes,
+                android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+            )
+        }
+        return mapOf(
+            "env" to "prod",
+            "app-key" to "android64",
+            "x-bili-aurora-zone" to "sh001",
+            "x-bili-mid" to accountMid,
+            "x-bili-aurora-eid" to auroraEid,
+            "User-Agent" to "Dart/3.6 (dart:io)",
+        )
+    }
+
+    /** Names only; never expose cookie values in diagnostics or UI. */
+    fun cookieNamesForBilibili(): Set<String> = synchronized(lock) {
+        cookies.values
+            .filter { it.matches("https://api.bilibili.com/".toHttpUrl()) }
+            .map { it.name }
+            .toSet()
+    }
+
     fun clear() = synchronized(lock) {
         cookies.clear()
         store.clear()
