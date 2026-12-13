@@ -33,6 +33,8 @@ class PopularVideoRepository {
                             owner = owner?.optString("name").orEmpty(),
                             playCount = stat?.optLong("view") ?: 0L,
                             durationSeconds = item.optInt("duration"),
+                            cover = item.optString("pic").let { if (it.startsWith("//")) "https:$it" else it },
+                            bvid = item.optString("bvid"),
                         ),
                     )
                 }
