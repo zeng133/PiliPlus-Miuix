@@ -33,10 +33,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import com.example.piliplus.nativeapp.data.model.PopularVideo
 import com.example.piliplus.nativeapp.data.repository.PopularVideoRepository
 import com.example.piliplus.nativeapp.data.repository.AccountRepository
@@ -58,42 +54,19 @@ import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Contacts
+import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.extended.VerticalSplit
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
-private val HomeNavIcon: ImageVector = ImageVector.Builder(
-    name = "Home", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).apply {
-    path(fill = SolidColor(Color.Black)) {
-        moveTo(3f, 10f); lineTo(12f, 3f); lineTo(21f, 10f)
-        lineTo(19f, 10f); lineTo(19f, 21f); lineTo(5f, 21f)
-        lineTo(5f, 10f); close()
-    }
-}.build()
-
-private val SettingsNavIcon: ImageVector = ImageVector.Builder(
-    name = "Settings", defaultWidth = 24.dp, defaultHeight = 24.dp,
-    viewportWidth = 24f, viewportHeight = 24f,
-).apply {
-    path(fill = SolidColor(Color.Black)) {
-        moveTo(10f, 2f); lineTo(14f, 2f); lineTo(14.7f, 5f)
-        lineTo(17f, 6f); lineTo(20f, 4.5f); lineTo(22f, 8f)
-        lineTo(19.5f, 10.5f); lineTo(19.5f, 13.5f); lineTo(22f, 16f)
-        lineTo(20f, 19.5f); lineTo(17f, 18f); lineTo(14.7f, 19f)
-        lineTo(14f, 22f); lineTo(10f, 22f); lineTo(9.3f, 19f)
-        lineTo(7f, 18f); lineTo(4f, 19.5f); lineTo(2f, 16f)
-        lineTo(4.5f, 13.5f); lineTo(4.5f, 10.5f); lineTo(2f, 8f)
-        lineTo(4f, 4.5f); lineTo(7f, 6f); lineTo(9.3f, 5f); close()
-    }
-    path(fill = SolidColor(Color.Black)) {
-        moveTo(12f, 8f); lineTo(16f, 12f); lineTo(12f, 16f)
-        lineTo(8f, 12f); close()
-    }
-}.build()
+private val HomeNavIcon = MiuixIcons.VerticalSplit
+private val SettingsNavIcon = MiuixIcons.Settings
+private val MineNavIcon = MiuixIcons.Contacts
 
 private sealed interface AppRoute : NavKey {
     data object Root : AppRoute
@@ -116,7 +89,7 @@ fun PiliPlusMiuixApp() {
         val items = listOf(
             NavigationItem("首页", HomeNavIcon),
             NavigationItem("设置", SettingsNavIcon),
-            NavigationItem("我的", SettingsNavIcon),
+            NavigationItem("我的", MineNavIcon),
         )
         Scaffold(
             containerColor = MiuixTheme.colorScheme.surface,
