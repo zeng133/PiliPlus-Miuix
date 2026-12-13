@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -58,6 +59,8 @@ import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
 private val HomeNavIcon: ImageVector = ImageVector.Builder(
@@ -115,6 +118,7 @@ fun PiliPlusMiuixApp() {
             NavigationItem("我的", SettingsNavIcon),
         )
         Scaffold(
+            containerColor = MiuixTheme.colorScheme.surface,
             topBar = {
                 val route = backStack.lastOrNull()
                 val isMineSubPage = route == AppRoute.Root && selectedTab == 2 && mineSubPageTitle != null
@@ -161,10 +165,18 @@ fun PiliPlusMiuixApp() {
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
                 NavDisplay(
                     backStack = backStack,
+                    modifier = Modifier.fillMaxSize(),
                     onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                    transition = NavTransitions.MiuixDefault,
+                    effects = NavDisplayEffects(
+                        dimAmount = 0.5f,
+                        blockInputDuringTransition = true,
+                        backdropColor = MiuixTheme.colorScheme.surface,
+                    ),
                 ) {
                     entry<AppRoute.Root> {
-                        Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                        MiuixPageSurface {
+                            Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
                             when (selectedTab) {
                                 0 -> NativeHomeScreen(onOpenVideo = openVideo, onOpenSearch = { backStack.add(AppRoute.Search) })
                                 1 -> NativeSettingsScreen(
@@ -182,24 +194,39 @@ fun PiliPlusMiuixApp() {
                                     },
                                 )
                             }
+                            }
                         }
                     }
                     entry<AppRoute.Search> {
-                        NativeSearchScreen(
+                        MiuixPageSurface {
+                            NativeSearchScreen(
                             onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
                             onOpenVideo = openVideo,
-                        )
+                            )
+                        }
                     }
                     entry<AppRoute.Video> { video ->
-                        NativeVideoDetailScreen(
+                        MiuixPageSurface {
+                            NativeVideoDetailScreen(
                             aid = video.aid,
                             bvid = video.bvid,
                             onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                        )
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiuixPageSurface(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MiuixTheme.colorScheme.surface,
+    ) {
+        content()
     }
 }
 
