@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,7 +37,8 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.basic.Close
+import top.yukonga.miuix.kmp.icon.basic.Search
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -129,10 +129,10 @@ internal fun NativeSearchScreen(onBack: () -> Unit, onOpenVideo: (Long, String) 
                     }
                 },
             ) {
-                Icon(painter = painterResource(R.drawable.ic_search_clear), contentDescription = "清空", modifier = Modifier.size(22.dp), tint = MiuixTheme.colorScheme.onBackground)
+                Icon(imageVector = MiuixIcons.Basic.Close, contentDescription = "清空", modifier = Modifier.size(22.dp), tint = MiuixTheme.colorScheme.onBackground)
             }
             IconButton(onClick = { submit() }, enabled = keyword.isNotBlank() && !loading) {
-                Icon(painter = painterResource(R.drawable.ic_search_search), contentDescription = "搜索", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.primary)
+                Icon(imageVector = MiuixIcons.Basic.Search, contentDescription = "搜索", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.primary)
             }
         }
         TabRow(
