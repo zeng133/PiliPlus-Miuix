@@ -122,27 +122,32 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
         }.getOrNull()
     }
 
+    /**
+     * Keep persisted account cookies separate from cookies eligible for a URL.
+     * Original PiliPlus stores cookies inside a per-account domainCookies map.
+     */
+    fun storedCookieNames(): Set<String> = synchronized(lock) {
+        removeExpiredCookies()
+        cookies.values.map { it.name }.toSet()
+    }
+
     fun hasLoginCookies(): Boolean = synchronized(lock) {
-        val requestCookies = matchingCookies("https://api.bilibili.com/".toHttpUrl())
-        requestCookies.any { it.name == "SESSDATA" && it.value.isNotBlank() } &&
-            requestCookies.any { it.name == "DedeUserID" && it.value.isNotBlank() }
+        cookies.values.any { it.name == "SESSDATA" && it.value.isNotBlank() } &&
+            cookies.values.any { it.name == "DedeUserID" && it.value.isNotBlank() }
     }
 
     fun csrf(): String? = synchronized(lock) {
-        matchingCookies("https://api.bilibili.com/".toHttpUrl())
-            .firstOrNull { it.name == "bili_jct" }?.value
+        cookies.values.firstOrNull { it.name == "bili_jct" }?.value
     }
 
     fun loginMid(): Long? = synchronized(lock) {
-        matchingCookies("https://api.bilibili.com/".toHttpUrl())
-            .firstOrNull { it.name == "DedeUserID" }?.value?.toLongOrNull()
+        cookies.values.firstOrNull { it.name == "DedeUserID" }?.value?.toLongOrNull()
     }
 
     /** The same account headers injected by PiliPlus's Dio AccountManager. */
     fun piliPlusAccountHeaders(mid: Long): Map<String, String> {
         val accountMid = synchronized(lock) {
-            matchingCookies("https://api.bilibili.com/".toHttpUrl())
-                .firstOrNull { it.name == "DedeUserID" }?.value
+            cookies.values.firstOrNull { it.name == "DedeUserID" }?.value
         }.orEmpty().ifBlank { mid.toString() }
         val auroraEid = accountMid.toByteArray(Charsets.US_ASCII).mapIndexed { index, byte ->
             (byte.toInt() xor PILIPLUS_AURORA_KEY[index % PILIPLUS_AURORA_KEY.length].code).toByte()
