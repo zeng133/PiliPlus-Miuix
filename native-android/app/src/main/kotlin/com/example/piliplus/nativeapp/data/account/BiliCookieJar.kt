@@ -38,13 +38,9 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(lock) {
-        val now = System.currentTimeMillis()
-        val iterator = cookies.iterator()
-        while (iterator.hasNext()) {
-            if (iterator.next().value.expiresAt <= now) iterator.remove()
-        }
+        removeExpiredCookies()
         persist()
-        cookies.values.filter { it.matches(url) }
+        matchingCookies(url)
     }
 
     /**
@@ -91,6 +87,18 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
         if (!input.startsWith("{")) return null
         return runCatching {
             val root = JSONObject(input)
+            val cookieArray = root.optJSONArray("cookies")
+                ?: root.optJSONObject("cookie_info")?.optJSONArray("cookies")
+            if (cookieArray != null) {
+                return@runCatching buildMap {
+                    for (index in 0 until cookieArray.length()) {
+                        val item = cookieArray.optJSONObject(index) ?: continue
+                        val name = item.optString("name")
+                        val value = item.optString("value")
+                        if (name.isNotBlank() && value.isNotBlank()) put(name, value)
+                    }
+                }.takeIf { it.isNotEmpty() }
+            }
             val cookieObject = when {
                 root.optJSONObject("cookies") != null -> root.getJSONObject("cookies")
                 root.keys().asSequence().any { key ->
@@ -115,22 +123,26 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
     }
 
     fun hasLoginCookies(): Boolean = synchronized(lock) {
-        cookies.values.any { it.name == "SESSDATA" && it.value.isNotBlank() } &&
-            cookies.values.any { it.name == "DedeUserID" && it.value.isNotBlank() }
+        val requestCookies = matchingCookies("https://api.bilibili.com/".toHttpUrl())
+        requestCookies.any { it.name == "SESSDATA" && it.value.isNotBlank() } &&
+            requestCookies.any { it.name == "DedeUserID" && it.value.isNotBlank() }
     }
 
     fun csrf(): String? = synchronized(lock) {
-        cookies.values.firstOrNull { it.name == "bili_jct" }?.value
+        matchingCookies("https://api.bilibili.com/".toHttpUrl())
+            .firstOrNull { it.name == "bili_jct" }?.value
     }
 
     fun loginMid(): Long? = synchronized(lock) {
-        cookies.values.firstOrNull { it.name == "DedeUserID" }?.value?.toLongOrNull()
+        matchingCookies("https://api.bilibili.com/".toHttpUrl())
+            .firstOrNull { it.name == "DedeUserID" }?.value?.toLongOrNull()
     }
 
     /** The same account headers injected by PiliPlus's Dio AccountManager. */
     fun piliPlusAccountHeaders(mid: Long): Map<String, String> {
         val accountMid = synchronized(lock) {
-            cookies.values.firstOrNull { it.name == "DedeUserID" }?.value
+            matchingCookies("https://api.bilibili.com/".toHttpUrl())
+                .firstOrNull { it.name == "DedeUserID" }?.value
         }.orEmpty().ifBlank { mid.toString() }
         val auroraEid = accountMid.toByteArray(Charsets.US_ASCII).mapIndexed { index, byte ->
             (byte.toInt() xor PILIPLUS_AURORA_KEY[index % PILIPLUS_AURORA_KEY.length].code).toByte()
@@ -150,13 +162,48 @@ class BiliCookieJar(private val store: SecureCookieStore) : CookieJar {
         )
     }
 
+    /** The exact Cookie header that can be sent to this URL. */
+    fun cookieHeaderFor(url: HttpUrl): String = synchronized(lock) {
+        removeExpiredCookies()
+        matchingCookies(url).joinToString("; ") { it.name + "=" + it.value }
+    }
+
     /** Names only; never expose cookie values in diagnostics or UI. */
     fun cookieNamesForBilibili(): Set<String> = synchronized(lock) {
-        cookies.values
-            .filter { it.matches("https://api.bilibili.com/".toHttpUrl()) }
+        removeExpiredCookies()
+        matchingCookies("https://api.bilibili.com/".toHttpUrl())
             .map { it.name }
             .toSet()
     }
+
+    private fun removeExpiredCookies() {
+        val iterator = cookies.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().value.expiresAt <= System.currentTimeMillis()) iterator.remove()
+        }
+    }
+
+    /**
+     * Apply the same RFC domain, path, secure and expiry checks for both
+     * diagnostics and the explicit Cookie header sent by BiliApiClient.
+     */
+    private fun matchingCookies(url: HttpUrl): List<Cookie> =
+        cookies.values.filter { cookie ->
+            val domain = cookie.domain
+            val hostMatches = if (cookie.hostOnly) {
+                url.host.equals(domain, ignoreCase = true)
+            } else {
+                url.host.equals(domain, ignoreCase = true) ||
+                    url.host.endsWith("." + domain, ignoreCase = true)
+            }
+            val cookiePath = cookie.path
+            val requestPath = url.encodedPath
+            val pathMatches = requestPath == cookiePath ||
+                (requestPath.startsWith(cookiePath) &&
+                    (cookiePath.endsWith("/") || requestPath.getOrNull(cookiePath.length) == '/'))
+            hostMatches && pathMatches && (!cookie.secure || url.isHttps) &&
+                cookie.expiresAt > System.currentTimeMillis()
+        }
 
     fun clear() = synchronized(lock) {
         cookies.clear()
