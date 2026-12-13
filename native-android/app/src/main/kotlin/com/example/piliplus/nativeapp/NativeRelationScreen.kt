@@ -43,6 +43,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -213,6 +215,17 @@ private fun NativeRelationListScreen(
         listState.scrollToItem(0)
         gridState.scrollToItem(0)
         requestPage(reset = true)
+
+        // Some first-entry transitions can leave the first request pending
+        // while the same request succeeds when manually retried. Mirror the
+        // user's refresh action once automatically instead of leaving an
+        // endless initial spinner. Do not retry if the first request already
+        // completed (including a legitimate empty result or a visible error).
+        delay(1_800)
+        val stillWaiting = snapshotFlow { loading && users.isEmpty() }.first()
+        if (stillWaiting) {
+            requestPage(reset = true)
+        }
     }
 
     // Load more only near the end, matching CommonListController's
