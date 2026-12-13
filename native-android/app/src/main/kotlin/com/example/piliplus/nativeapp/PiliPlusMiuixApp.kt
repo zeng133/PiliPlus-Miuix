@@ -1,7 +1,6 @@
 package com.example.piliplus.nativeapp
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -50,12 +49,16 @@ import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
 private val HomeNavIcon: ImageVector = ImageVector.Builder(
     name = "Home", defaultWidth = 24.dp, defaultHeight = 24.dp,
@@ -88,19 +91,20 @@ private val SettingsNavIcon: ImageVector = ImageVector.Builder(
     }
 }.build()
 
-private data class SelectedVideo(val aid: Long, val bvid: String)
+private sealed interface AppRoute : NavKey {
+    data object Root : AppRoute
+    data object Search : AppRoute
+    data class Video(val aid: Long, val bvid: String) : AppRoute
+}
 
 @Composable
 fun PiliPlusMiuixApp() {
     val context = LocalContext.current
     val appearancePrefs = remember { context.getSharedPreferences("native_appearance", Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedVideo by remember { mutableStateOf<SelectedVideo?>(null) }
+    val backStack = remember { navBackStackOf(AppRoute.Root) }
     var darkMode by remember { mutableStateOf(appearancePrefs.getBoolean("dark_mode", false)) }
-
-    BackHandler(enabled = selectedVideo != null) {
-        selectedVideo = null
-    }
+    val openVideo: (Long, String) -> Unit = { aid, bvid -> backStack.add(AppRoute.Video(aid, bvid)) }
 
     MiuixTheme(colors = if (darkMode) darkColorScheme() else lightColorScheme()) {
         val items = listOf(
@@ -109,8 +113,32 @@ fun PiliPlusMiuixApp() {
             NavigationItem("我的", SettingsNavIcon),
         )
         Scaffold(
+            topBar = {
+                val route = backStack.lastOrNull()
+                val isChild = route !is AppRoute.Root
+                val title = when (route) {
+                    AppRoute.Search -> "搜索"
+                    is AppRoute.Video -> "视频详情"
+                    else -> when (selectedTab) {
+                        0 -> "推荐"
+                        1 -> "设置"
+                        else -> "我的"
+                    }
+                }
+                SmallTopAppBar(
+                    title = title,
+                    navigationIcon = if (isChild) {
+                        { BackNavigationIcon(onClick = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }) }
+                    } else ({ }),
+                    actions = {
+                        if (route == AppRoute.Root && selectedTab == 0) {
+                            Button(onClick = { backStack.add(AppRoute.Search) }) { Text("搜索") }
+                        }
+                    },
+                )
+            },
             bottomBar = {
-                if (selectedVideo == null) {
+                if (backStack.lastOrNull() == AppRoute.Root) {
                     FloatingNavigationBar {
                         items.forEachIndexed { index, item ->
                             FloatingNavigationBarItem(
@@ -125,28 +153,37 @@ fun PiliPlusMiuixApp() {
             },
         ) { paddingValues ->
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-                val video = selectedVideo
-                if (video != null) {
-                    NativeVideoDetailScreen(
-                        aid = video.aid,
-                        bvid = video.bvid,
-                        onBack = { selectedVideo = null },
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                        when (selectedTab) {
-                            0 -> NativeHomeScreen(onOpenVideo = { aid, bvid ->
-                                selectedVideo = SelectedVideo(aid, bvid)
-                            })
-                            1 -> NativeSettingsScreen(
-                                darkMode = darkMode,
-                                onDarkModeChanged = {
-                                    darkMode = it
-                                    appearancePrefs.edit().putBoolean("dark_mode", it).apply()
-                                },
-                            )
-                            2 -> NativeMineScreen(active = true)
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                ) {
+                    entry<AppRoute.Root> {
+                        Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                            when (selectedTab) {
+                                0 -> NativeHomeScreen(onOpenVideo = openVideo, onOpenSearch = { backStack.add(AppRoute.Search) })
+                                1 -> NativeSettingsScreen(
+                                    darkMode = darkMode,
+                                    onDarkModeChanged = {
+                                        darkMode = it
+                                        appearancePrefs.edit().putBoolean("dark_mode", it).apply()
+                                    },
+                                )
+                                2 -> NativeMineScreen(active = true)
+                            }
                         }
+                    }
+                    entry<AppRoute.Search> {
+                        NativeSearchScreen(
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            onOpenVideo = openVideo,
+                        )
+                    }
+                    entry<AppRoute.Video> { video ->
+                        NativeVideoDetailScreen(
+                            aid = video.aid,
+                            bvid = video.bvid,
+                            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                        )
                     }
                 }
             }
@@ -155,7 +192,7 @@ fun PiliPlusMiuixApp() {
 }
 
 @Composable
-private fun NativeHomeScreen(onOpenVideo: (Long, String) -> Unit) {
+private fun NativeHomeScreen(onOpenVideo: (Long, String) -> Unit, onOpenSearch: () -> Unit) {
     val repository = remember { PopularVideoRepository() }
     val scope = rememberCoroutineScope()
     var videos by remember { mutableStateOf<List<PopularVideo>>(emptyList()) }
@@ -177,35 +214,12 @@ private fun NativeHomeScreen(onOpenVideo: (Long, String) -> Unit) {
         }
     }
 
-    var showSearch by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { refresh() }
 
-    if (showSearch) {
-        NativeSearchScreen(onBack = { showSearch = false }, onOpenVideo = onOpenVideo)
-    } else Column(
+    Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("推荐", style = MiuixTheme.textStyles.title1)
-                Text(
-                    "Bilibili 热门视频 · 原生数据链路",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = { showSearch = true }) { Text("搜索") }
-                Button(onClick = { refresh() }, enabled = !loading) {
-                    Text(if (loading) "加载中" else "刷新")
-                }
-            }
-        }
-
         when {
             loading && videos.isEmpty() -> Text("正在加载推荐内容…")
             error != null && videos.isEmpty() -> {
@@ -258,7 +272,6 @@ private fun NativeSettingsScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("设置", style = MiuixTheme.textStyles.title1)
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -308,7 +321,6 @@ private fun NativeMineScreen(active: Boolean) {
             },
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("我的", style = MiuixTheme.textStyles.title1)
             NativeAccountSection(
                 active = active && relationPage == null,
                 onOpenRelation = { mid, fans -> relationPage = mid to fans },
