@@ -17,6 +17,7 @@ on:
       - native-kotlin-miuix
     paths:
       - "native-android/**"
+      - "flutter-player/**"
       - ".github/workflows/native-android.yml"
   workflow_dispatch:
 
