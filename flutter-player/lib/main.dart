@@ -50,6 +50,7 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
   bool _buffering = false;
   bool _controlsVisible = true;
   bool _logEnabled = false;
+  bool _playerCreatedWithLog = false;
   bool _retrying = false;
   double _speed = 1.0;
   Duration _position = Duration.zero;
@@ -81,11 +82,15 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
   }
 
   Future<void> _ensurePlayer({required bool logEnabled}) async {
+    if (_player != null && _playerCreatedWithLog != logEnabled) {
+      await _disposePlayer();
+    }
     if (_player != null) {
       _logEnabled = logEnabled;
       return;
     }
     _logEnabled = logEnabled;
+    _playerCreatedWithLog = logEnabled;
     final player = await Player.create(
       configuration: PlayerConfiguration(
         logLevel: logEnabled ? MPVLogLevel.info : MPVLogLevel.error,
@@ -174,6 +179,9 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
         return true;
       case 'stop':
         await _player?.pause();
+        return true;
+      case 'setLogEnabled':
+        _logEnabled = (call.arguments as Map?)?['enabled'] == true;
         return true;
       default:
         throw PlatformException(
@@ -583,6 +591,17 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
     );
   }
 
+  Future<void> _disposePlayer() async {
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    _subscriptions.clear();
+    final player = _player;
+    _player = null;
+    _videoController = null;
+    if (player != null) await player.dispose();
+  }
+
   @override
   void dispose() {
     _hideTimer?.cancel();
@@ -590,7 +609,10 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
-    _videoController?.player.dispose();
+    _subscriptions.clear();
+    _player?.dispose();
+    _player = null;
+    _videoController = null;
     super.dispose();
   }
 }
