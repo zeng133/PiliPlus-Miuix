@@ -1,0 +1,279 @@
+package com.example.piliplus.nativeapp
+
+import android.content.Context
+import android.util.AttributeSet
+import android.util.Log
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import dev.jdtech.mpv.MPVLib
+import kotlin.math.max
+
+internal data class NativeMpvPlaybackState(
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val speed: Double = 1.0,
+    val error: String? = null,
+)
+
+/**
+ * Thin Android surface/controller around the same libmpv engine family used
+ * by original PiliPlus' media_kit player.
+ *
+ * DASH video and audio are connected using mpv's EDL input format, matching
+ * the original PLPlayer data-source adapter. This class deliberately owns
+ * only the playback engine; Compose owns the visible controls.
+ */
+internal class NativeMpvSurfaceView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+) : SurfaceView(context, attrs), SurfaceHolder.Callback {
+
+    var onPlaybackState: ((NativeMpvPlaybackState) -> Unit)? = null
+
+    private var mpv: MPVLib? = null
+    private var surfaceReady = false
+    private var released = false
+    private var pendingSeekMs = 0L
+    private var lastSourceKey: String? = null
+
+    private var videoUrls: List<String> = emptyList()
+    private var audioUrls: List<String> = emptyList()
+    private var videoVariantIndex = 0
+    private var audioVariantIndex = 0
+
+    @Volatile
+    private var playbackState = NativeMpvPlaybackState()
+
+    private val observer = object : MPVLib.EventObserver {
+        override fun event(eventId: Int) {
+            when (eventId) {
+                MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
+                    val seek = pendingSeekMs
+                    pendingSeekMs = 0L
+                    if (seek > 0L) {
+                        runCatching {
+                            mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, seek / 1000.0), "absolute+exact"))
+                        }.onFailure { Log.w(TAG, "Initial seek failed", it) }
+                    }
+                    runCatching { mpv?.setPropertyBoolean("pause", false) }
+                    publish { it.copy(error = null, isBuffering = false) }
+                }
+                MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+                    publish { it.copy(isBuffering = false, error = null) }
+                }
+            }
+        }
+
+        override fun eventEndFile(reason: Int, error: Int) {
+            if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) {
+                if (tryNextCdn()) return
+                publish { it.copy(isBuffering = false, error = "MPV 加载失败（错误码 $error）") }
+            } else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF) {
+                publish { it.copy(isPlaying = false, isBuffering = false) }
+            }
+        }
+
+        override fun eventProperty(property: String, value: Double) {
+            when (property) {
+                "time-pos" -> publish { it.copy(positionMs = (value * 1000.0).toLong().coerceAtLeast(0L)) }
+                "duration/full" -> publish { it.copy(durationMs = (value * 1000.0).toLong().coerceAtLeast(0L)) }
+                "speed" -> publish { it.copy(speed = value.takeIf { rate -> rate > 0 } ?: 1.0) }
+            }
+        }
+
+        override fun eventProperty(property: String, value: Boolean) {
+            when (property) {
+                "pause" -> publish { it.copy(isPlaying = !value) }
+                "paused-for-cache" -> publish { it.copy(isBuffering = value) }
+            }
+        }
+
+        override fun eventProperty(property: String, value: Long) {
+            if (property == "cache-buffering-state") {
+                publish { it.copy(isBuffering = value in 0L..99L) }
+            }
+        }
+    }
+
+    init {
+        holder.addCallback(this)
+        initializeMpv(context.applicationContext)
+    }
+
+    private fun initializeMpv(appContext: Context) {
+        val instance = MPVLib.create(appContext)
+            ?: throw IllegalStateException("libmpv 初始化失败")
+        mpv = instance
+
+        // Phone defaults and bounded cache, based on PiliPlus/MPV Android defaults.
+        val options = linkedMapOf(
+            "config" to "no",
+            "profile" to "fast",
+            "vo" to "gpu",
+            "gpu-context" to "android",
+            "opengl-es" to "yes",
+            "hwdec" to "auto-safe",
+            "hwdec-codecs" to "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1",
+            "ao" to "audiotrack,opensles",
+            "audio-set-media-role" to "yes",
+            "tls-verify" to "yes",
+            "user-agent" to USER_AGENT,
+            "referrer" to "https://www.bilibili.com/",
+            "cache" to "yes",
+            "demuxer-max-bytes" to (64L * 1024L * 1024L).toString(),
+            "demuxer-max-back-bytes" to (64L * 1024L * 1024L).toString(),
+            "network-timeout" to "30",
+            "force-window" to "no",
+            "idle" to "once",
+        )
+        options.forEach { (name, value) ->
+            val result = instance.setOptionString(name, value)
+            if (result < 0) Log.w(TAG, "mpv option rejected: $name=$value (code=$result)")
+        }
+
+        instance.requestLogMessages("warn")
+        instance.init()
+        instance.setOptionString("force-window", "no")
+        instance.addObserver(observer)
+        instance.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        instance.observeProperty("duration/full", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        instance.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        instance.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        instance.observeProperty("speed", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        instance.observeProperty("cache-buffering-state", MPVLib.MpvFormat.MPV_FORMAT_INT64)
+    }
+
+    fun setSource(
+        videoStreamUrls: List<String>,
+        audioStreamUrls: List<String>,
+        startPositionMs: Long = 0L,
+    ) {
+        if (released) return
+        require(videoStreamUrls.isNotEmpty()) { "没有可播放的视频地址" }
+        val sourceKey = videoStreamUrls.first() + "|" + audioStreamUrls.firstOrNull().orEmpty()
+        if (sourceKey == lastSourceKey && startPositionMs == pendingSeekMs) return
+
+        lastSourceKey = sourceKey
+        videoUrls = videoStreamUrls.filter(String::isNotBlank).distinct()
+        audioUrls = audioStreamUrls.filter(String::isNotBlank).distinct()
+        videoVariantIndex = 0
+        audioVariantIndex = 0
+        pendingSeekMs = max(0L, startPositionMs)
+        publish { it.copy(positionMs = pendingSeekMs, error = null, isBuffering = true) }
+        if (surfaceReady) loadCurrentVariant()
+    }
+
+    private fun buildEdlSource(videoUrl: String, audioUrl: String?): String {
+        if (audioUrl.isNullOrBlank()) return videoUrl
+        // Keep the original PLPlayer EDL stream ordering and no-chapters flags.
+        return "edl://!no_chapters;%${videoUrl.length}%$videoUrl;!new_stream;!no_chapters;%${audioUrl.length}%$audioUrl"
+    }
+
+    private fun loadCurrentVariant() {
+        val instance = mpv ?: return
+        if (!surfaceReady || videoUrls.isEmpty()) return
+        val video = videoUrls.getOrNull(videoVariantIndex) ?: return
+        val audio = audioUrls.getOrNull(audioVariantIndex)
+        val source = buildEdlSource(video, audio)
+        publish { it.copy(isBuffering = true, error = null, positionMs = pendingSeekMs) }
+        try {
+            instance.command(arrayOf("loadfile", source, "replace"))
+        } catch (error: Exception) {
+            if (!tryNextCdn()) {
+                publish { it.copy(isBuffering = false, error = error.message ?: "MPV 打开视频流失败") }
+            }
+        }
+    }
+
+    private fun tryNextCdn(): Boolean {
+        if (videoUrls.isEmpty()) return false
+        if (videoVariantIndex + 1 < videoUrls.size) {
+            videoVariantIndex += 1
+        } else if (audioUrls.isNotEmpty() && audioVariantIndex + 1 < audioUrls.size) {
+            videoVariantIndex = 0
+            audioVariantIndex += 1
+        } else {
+            return false
+        }
+        Log.w(TAG, "Retrying CDN: video=${videoVariantIndex + 1}/${videoUrls.size}, audio=${audioVariantIndex + 1}/${audioUrls.size.coerceAtLeast(1)}")
+        loadCurrentVariant()
+        return true
+    }
+
+    fun togglePlayback() {
+        val paused = mpv?.getPropertyBoolean("pause") ?: false
+        runCatching { mpv?.setPropertyBoolean("pause", !paused) }
+    }
+
+    fun play() {
+        runCatching { mpv?.setPropertyBoolean("pause", false) }
+    }
+
+    fun pause() {
+        runCatching { mpv?.setPropertyBoolean("pause", true) }
+    }
+
+    fun seekTo(positionMs: Long) {
+        val seconds = (positionMs.coerceAtLeast(0L) / 1000.0)
+        runCatching {
+            mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, seconds), "absolute+exact"))
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Double) {
+        val safeSpeed = speed.coerceIn(0.25, 4.0)
+        runCatching { mpv?.setPropertyDouble("speed", safeSpeed) }
+    }
+
+    fun setVolume(volume: Int) {
+        runCatching { mpv?.setPropertyDouble("volume", volume.coerceIn(0, 100).toDouble()) }
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        holder.removeCallback(this)
+        mpv?.removeObserver(observer)
+        mpv?.destroy()
+        mpv = null
+        surfaceReady = false
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        val instance = mpv ?: return
+        try {
+            instance.attachSurface(holder.surface)
+            instance.setOptionString("force-window", "yes")
+            surfaceReady = true
+            if (videoUrls.isNotEmpty()) loadCurrentVariant()
+        } catch (error: Exception) {
+            publish { it.copy(isBuffering = false, error = error.message ?: "MPV 视频画面初始化失败") }
+        }
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        runCatching { mpv?.setPropertyString("android-surface-size", "${width}x$height") }
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        surfaceReady = false
+        runCatching {
+            mpv?.setPropertyString("vo", "null")
+            mpv?.setOptionString("force-window", "no")
+            mpv?.detachSurface()
+        }
+    }
+
+    private fun publish(transform: (NativeMpvPlaybackState) -> NativeMpvPlaybackState) {
+        playbackState = transform(playbackState)
+        post { onPlaybackState?.invoke(playbackState) }
+    }
+
+    companion object {
+        private const val TAG = "NativeMpv"
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+    }
+}
