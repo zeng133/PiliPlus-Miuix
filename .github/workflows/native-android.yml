@@ -35,11 +35,17 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install NDK and CMake
-        run: sdkmanager "ndk;29.0.14206865" "cmake;4.1.2"
+        shell: bash
+        run: |
+          sdk_root="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager" ]; then
+            sdkmanager="$sdk_root/cmdline-tools/16.0/bin/sdkmanager"
+          fi
+          test -x "$sdkmanager"
+          yes | "$sdkmanager" --licenses
+          "$sdkmanager" --install "ndk;29.0.14206865" "cmake;4.1.2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
