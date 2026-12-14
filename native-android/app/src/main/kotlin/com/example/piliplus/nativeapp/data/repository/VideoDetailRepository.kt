@@ -164,11 +164,11 @@ class VideoDetailRepository {
             check(videoUrls.isNotEmpty()) { "B站视频轨道没有可用 CDN 地址" }
 
             val audioObjects = buildList {
-                dash.optJSONObject("flac")?.optJSONObject("audio")?.let(::add)
+                dash.optJSONObject("flac")?.optJSONObject("audio")?.let { add(it) }
                 val dolby = dash.optJSONObject("dolby")?.optJSONArray("audio") ?: JSONArray()
-                for (index in 0 until dolby.length()) dolby.optJSONObject(index)?.let(::add)
+                for (index in 0 until dolby.length()) dolby.optJSONObject(index)?.let { add(it) }
                 val normal = dash.optJSONArray("audio") ?: JSONArray()
-                for (index in 0 until normal.length()) normal.optJSONObject(index)?.let(::add)
+                for (index in 0 until normal.length()) normal.optJSONObject(index)?.let { add(it) }
             }
             val audioOptions = audioObjects.map { item ->
                 val id = item.optInt("id")
@@ -191,7 +191,7 @@ class VideoDetailRepository {
                 audioQualityLabel = selectedAudio?.let { audioName(it.optInt("id"), it) }.orEmpty(),
                 availableQualities = qualityOptions,
                 availableAudio = audioOptions,
-                videoCodec = selectedVideo.optString("codecs").ifBlank { null },
+                videoCodec = selectedVideo.optString("codecs").takeIf { it.isNotBlank() },
             )
         }
 
