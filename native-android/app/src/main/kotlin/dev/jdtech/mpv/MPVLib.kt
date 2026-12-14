@@ -67,6 +67,12 @@ class MPVLib private constructor(nativePtr: Long) {
     }
     private external fun nativeDetachSurface(instance: Long)
 
+    fun refreshSurface() {
+        checkCreated()
+        nativeRefreshSurface(nativeInstance)
+    }
+    private external fun nativeRefreshSurface(instance: Long)
+
     fun command(cmd: Array<String>): Int {
         checkCreated()
         return nativeCommand(nativeInstance, cmd)
