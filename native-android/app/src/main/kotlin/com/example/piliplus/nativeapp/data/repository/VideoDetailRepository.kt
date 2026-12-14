@@ -196,13 +196,30 @@ class VideoDetailRepository {
             )
         }
 
-        // Legacy durl remains a fallback for accounts/videos for which DASH is
-        // unavailable. Each entry is one sequential segment; the original
-        // player supports the standard single-file durl endpoint here.
+        // Legacy durl is also handled like original PLPlayer: multiple durl
+        // fragments become one sequential EDL playlist instead of silently
+        // dropping every segment after the first one.
         val durl = data.optJSONArray("durl") ?: JSONArray()
-        val firstDurl = durl.optJSONObject(0) ?: error("B站没有返回可播放的视频流")
-        val durlUrls = streamUrls(firstDurl)
-        check(durlUrls.isNotEmpty()) { "B站返回的 durl 地址为空" }
+        val segments = (0 until durl.length()).mapNotNull { durl.optJSONObject(it) }
+        check(segments.isNotEmpty()) { "B站没有返回可播放的视频流" }
+        val segmentUrlOptions = segments.map(::streamUrls)
+        check(segmentUrlOptions.all { it.isNotEmpty() }) { "B站返回的 durl 地址为空" }
+        val variantCount = segmentUrlOptions.maxOf { it.size }.coerceAtLeast(1)
+        val durlUrls = (0 until variantCount).map { variant ->
+            buildString {
+                append("edl://!no_chapters;")
+                segments.forEachIndexed { index, segment ->
+                    val urls = segmentUrlOptions[index]
+                    val segmentUrl = urls.getOrElse(variant) { urls.first() }
+                    val lengthSeconds = segment.optLong("length").coerceAtLeast(0L) / 1000.0
+                    append('%').append(segmentUrl.length).append('%').append(segmentUrl)
+                    if (lengthSeconds > 0.0) {
+                        append(",length=").append("%.3f".format(java.util.Locale.US, lengthSeconds))
+                    }
+                    append(';')
+                }
+            }
+        }
         val actualQuality = data.optInt("quality", quality)
         PlaySource(
             videoUrls = durlUrls,
