@@ -67,11 +67,11 @@ class MPVLib private constructor(nativePtr: Long) {
     }
     private external fun nativeDetachSurface(instance: Long)
 
-    fun command(cmd: Array<String>) {
+    fun command(cmd: Array<String>): Int {
         checkCreated()
-        nativeCommand(nativeInstance, cmd)
+        return nativeCommand(nativeInstance, cmd)
     }
-    private external fun nativeCommand(instance: Long, cmd: Array<String>)
+    private external fun nativeCommand(instance: Long, cmd: Array<String>): Int
 
     /**
      * Sets the minimum level of mpv log messages delivered to [LogObserver]s
