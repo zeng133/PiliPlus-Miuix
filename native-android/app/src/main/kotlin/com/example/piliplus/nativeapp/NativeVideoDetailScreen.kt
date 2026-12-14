@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.piliplus.nativeapp.data.repository.PlaySource
@@ -349,16 +350,29 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                 }
 
                 if (playError != null || playback.error != null) {
-                    Text(
-                        playError ?: playback.error.orEmpty(),
+                    Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(12.dp)
-                            .background(Color(0xCC000000))
-                            .padding(10.dp),
-                        color = Color.White,
-                        style = MiuixTheme.textStyles.body2,
-                    )
+                            .fillMaxWidth(0.88f)
+                            .background(Color(0xDD000000), CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            "视频加载失败",
+                            color = Color.White,
+                            style = MiuixTheme.textStyles.body2,
+                            maxLines = 1,
+                        )
+                        Text(
+                            (playError ?: playback.error.orEmpty())
+                                .replace(Regex("https?://\\S+"), "<媒体地址已隐藏>"),
+                            color = Color(0xCCFFFFFF),
+                            style = MiuixTheme.textStyles.body2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
