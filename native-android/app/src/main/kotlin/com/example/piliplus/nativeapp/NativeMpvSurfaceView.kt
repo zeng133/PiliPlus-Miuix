@@ -42,6 +42,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     private var audioUrls: List<String> = emptyList()
     private var videoVariantIndex = 0
     private var audioVariantIndex = 0
+    private var pendingAudioUrl: String? = null
     private var videoWidth = 0
     private var videoHeight = 0
     private var videoOutputEnabled = false
@@ -75,6 +76,10 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
                             mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, seek / 1000.0), "absolute+exact"))
                         }.onFailure { Log.w(TAG, "Initial seek failed", it) }
                     }
+                    // Load the DASH video URL as the primary media item. Add the
+                    // separate audio URL only after the video demuxer has loaded.
+                    // This avoids EDL track-selection failures seen on some streams.
+                    attachDashAudio()
                     runCatching { mpv?.setPropertyBoolean("pause", false) }
                     publish { it.copy(error = null, isBuffering = false) }
                 }
@@ -204,23 +209,20 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         if (surfaceReady) loadCurrentVariant()
     }
 
-    private fun buildEdlSource(videoUrl: String, audioUrl: String?): String {
-        if (audioUrl.isNullOrBlank()) return videoUrl
-        // Keep the original PLPlayer EDL stream ordering and no-chapters flags.
-        return "edl://!no_chapters;%${videoUrl.length}%$videoUrl;!new_stream;!no_chapters;%${audioUrl.length}%$audioUrl"
-    }
-
     private fun loadCurrentVariant() {
         val instance = mpv ?: return
         if (!surfaceReady || videoUrls.isEmpty()) return
         val video = videoUrls.getOrNull(videoVariantIndex) ?: return
-        val audio = audioUrls.getOrNull(audioVariantIndex)
-        val source = buildEdlSource(video, audio)
+        pendingAudioUrl = audioUrls.getOrNull(audioVariantIndex)
         publish { it.copy(isBuffering = true, error = null, positionMs = pendingSeekMs) }
+        Log.i(
+            TAG,
+            "Opening direct DASH video stream (video CDN ${videoVariantIndex + 1}/${videoUrls.size}, audio available=${pendingAudioUrl != null})",
+        )
         try {
-            val result = instance.command(arrayOf("loadfile", source, "replace"))
+            val result = instance.command(arrayOf("loadfile", video, "replace"))
             if (result < 0 && !tryNextCdn()) {
-                publish { it.copy(isBuffering = false, error = "MPV 拒绝播放源（错误码 $result）") }
+                publish { it.copy(isBuffering = false, error = "MPV 拒绝视频流（错误码 $result）") }
             }
         } catch (error: Exception) {
             if (!tryNextCdn()) {
@@ -229,17 +231,34 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         }
     }
 
+    private fun attachDashAudio() {
+        val instance = mpv ?: return
+        val audio = pendingAudioUrl ?: return
+        try {
+            val result = instance.command(arrayOf("audio-add", audio, "select"))
+            if (result < 0) {
+                Log.w(TAG, "MPV audio-add failed with code=$result; video playback will continue")
+                if (audioVariantIndex + 1 < audioUrls.size) {
+                    audioVariantIndex += 1
+                    pendingAudioUrl = audioUrls.getOrNull(audioVariantIndex)
+                    attachDashAudio()
+                }
+            } else {
+                Log.i(TAG, "DASH audio track attached")
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to attach DASH audio; video playback will continue", error)
+        }
+    }
+
     private fun tryNextCdn(): Boolean {
         if (videoUrls.isEmpty()) return false
         if (videoVariantIndex + 1 < videoUrls.size) {
             videoVariantIndex += 1
-        } else if (audioUrls.isNotEmpty() && audioVariantIndex + 1 < audioUrls.size) {
-            videoVariantIndex = 0
-            audioVariantIndex += 1
         } else {
             return false
         }
-        Log.w(TAG, "Retrying CDN: video=${videoVariantIndex + 1}/${videoUrls.size}, audio=${audioVariantIndex + 1}/${audioUrls.size.coerceAtLeast(1)}")
+        Log.w(TAG, "Retrying video CDN: ${videoVariantIndex + 1}/${videoUrls.size}")
         loadCurrentVariant()
         return true
     }
