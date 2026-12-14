@@ -49,6 +49,21 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     @Volatile
     private var playbackState = NativeMpvPlaybackState()
 
+    private val logObserver = object : MPVLib.LogObserver {
+        override fun logMessage(prefix: String, level: Int, text: String) {
+            val message = text.trim()
+            when {
+                level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_ERROR -> {
+                    Log.e(TAG, "$prefix: $message")
+                    publish { it.copy(error = "$prefix: $message", isBuffering = false) }
+                }
+                level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_WARN -> {
+                    Log.w(TAG, "$prefix: $message")
+                }
+            }
+        }
+    }
+
     private val observer = object : MPVLib.EventObserver {
         override fun event(eventId: Int) {
             when (eventId) {
@@ -73,7 +88,8 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
             if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) {
                 Log.e(TAG, "MPV end-file error=$error reason=$reason")
                 if (tryNextCdn()) return
-                publish { it.copy(isBuffering = false, error = "MPV 加载失败（错误码 $error）") }
+                val detail = playbackState.error
+                publish { it.copy(isBuffering = false, error = detail ?: "MPV 加载失败（错误码 $error）") }
             } else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF) {
                 publish { it.copy(isPlaying = false, isBuffering = false) }
             }
@@ -153,6 +169,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
 
         instance.requestLogMessages("warn")
         instance.init()
+        instance.addLogObserver(logObserver)
         // force-window is a runtime property after mpv_initialize(); using
         // mpv_set_option_string here silently diverges from media_kit.
         instance.setPropertyBoolean("force-window", false)
@@ -261,6 +278,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         released = true
         holder.removeCallback(this)
         mpv?.removeObserver(observer)
+        mpv?.removeLogObserver(logObserver)
         mpv?.destroy()
         mpv = null
         surfaceReady = false
