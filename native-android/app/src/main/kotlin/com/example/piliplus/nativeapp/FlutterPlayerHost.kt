@@ -16,7 +16,7 @@ internal fun FlutterPlayerHost(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val containerId = remember { View.generateViewId() }
     val fragmentTag = remember(containerId) { "piliplus_flutter_player_$containerId" }
-    val activity = remember(context) { context.findMainActivity() }
+    val activity = remember(context) { context.findPiliPlusActivity() }
 
     AndroidView(
         modifier = modifier,
