@@ -10,6 +10,7 @@ on:
       - native-kotlin-miuix
     paths:
       - "native-android/**"
+      - "flutter-player/**"
       - ".github/workflows/native-android.yml"
   pull_request:
     branches:
@@ -34,6 +35,21 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+          cache: true
+
+      - name: Generate Flutter add-to-app wrapper and resolve player packages
+        shell: bash
+        run: |
+          flutter create --template=module --org=com.example --project-name=piliplus_player --platforms=android --no-pub --overwrite flutter-player
+          git checkout -- flutter-player/pubspec.yaml flutter-player/lib/main.dart
+          cd flutter-player
+          flutter pub get
 
       - name: Install NDK and CMake
         shell: bash
@@ -74,16 +90,16 @@ jobs:
           echo "--- Native payload total by ABI ---"
           unzip -l "$apk" | awk 'NF >= 4 && $4 ~ /^lib\// {split($4,a,"/"); sum[a[2]] += $1} END {for (abi in sum) print sum[abi], abi}' | sort -nr
 
-      - name: Enforce APK size under 30 MB
+      - name: Enforce APK size under 40 MB
         working-directory: native-android
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$apk"
           size_bytes="$(stat -c%s "$apk")"
-          max_bytes="30000000"
+          max_bytes="40000000"
           echo "APK size: $size_bytes bytes"
           if [ "$size_bytes" -ge "$max_bytes" ]; then
-            echo "::error::APK must be smaller than 30 MB (actual: $size_bytes bytes)"
+            echo "::error::APK must be smaller than 40 MB (actual: $size_bytes bytes)"
             exit 1
           fi
 
