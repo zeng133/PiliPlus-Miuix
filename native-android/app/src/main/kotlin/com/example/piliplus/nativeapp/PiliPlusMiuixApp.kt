@@ -288,6 +288,7 @@ private fun NativeSettingsScreen(
                 }
             }
         }
+        NativeLogSettingsCard()
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
