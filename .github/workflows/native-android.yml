@@ -1,7 +1,7 @@
 name: Native Android (Kotlin + Miuix)
 
 concurrency:
-  group: native-android-${{ github.ref }}
+  group: native-android-mpv-${{ github.ref }}
   cancel-in-progress: true
 
 on:
