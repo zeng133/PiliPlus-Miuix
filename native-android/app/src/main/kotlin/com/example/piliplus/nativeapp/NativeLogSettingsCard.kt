@@ -46,6 +46,10 @@ internal fun NativeLogSettingsCard() {
             enabled = true
             status = "正在写入 Download/PiliPlus-Miuix_logs"
             AppFileLogger.log("INFO", "Settings", "User enabled diagnostic logging")
+            context.findPiliPlusActivity()?.sendPlayerCommand(
+                "setLogEnabled",
+                mapOf("enabled" to true),
+            )
         } else {
             preferences.edit().putBoolean("enabled", false).apply()
             enabled = false
@@ -67,6 +71,10 @@ internal fun NativeLogSettingsCard() {
     fun toggleLogging() {
         if (enabled) {
             AppFileLogger.disable(context)
+            context.findPiliPlusActivity()?.sendPlayerCommand(
+                "setLogEnabled",
+                mapOf("enabled" to false),
+            )
             preferences.edit().putBoolean("enabled", false).apply()
             enabled = false
             status = "日志记录已停止"
