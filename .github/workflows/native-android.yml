@@ -56,12 +56,19 @@ jobs:
           # Gradle subproject and its Kotlin DSL cannot resolve the Flutter
           # app-only "flutter.compileSdkVersion" accessor at script compile time.
           # Pin only this plugin's compileSdk to the host app's compileSdk=37.
-          lifecycle_gradle="$(find "$PUB_CACHE/hosted/pub.dev" -path '*/flutter_plugin_android_lifecycle-*/android/build.gradle.kts' -print -quit)"
+          lifecycle_gradle=""
+          for candidate in "$PUB_CACHE"/hosted/pub.dev/flutter_plugin_android_lifecycle-*/android/build.gradle.kts; do
+            if [ -f "$candidate" ]; then
+              lifecycle_gradle="$candidate"
+              break
+            fi
+          done
           if [ -n "$lifecycle_gradle" ]; then
             sed -i 's/flutter\.compileSdkVersion/37/g' "$lifecycle_gradle"
+            grep -n 'compileSdk' "$lifecycle_gradle"
             echo "Patched Flutter lifecycle plugin compileSdk to host API 37: $lifecycle_gradle"
           else
-            echo "::error::flutter_plugin_android_lifecycle Android build script was not found"
+            echo "::error::flutter_plugin_android_lifecycle Android library build script was not found"
             exit 1
           fi
 
