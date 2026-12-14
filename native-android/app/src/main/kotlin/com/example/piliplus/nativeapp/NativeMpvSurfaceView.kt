@@ -98,8 +98,10 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     }
 
     init {
-        holder.addCallback(this)
+        // Initialize the native handle before registering; SurfaceHolder may
+        // synchronously report an already-created surface from addCallback().
         initializeMpv(context.applicationContext)
+        holder.addCallback(this)
     }
 
     private fun initializeMpv(appContext: Context) {
