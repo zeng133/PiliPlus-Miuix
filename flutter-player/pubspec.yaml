@@ -25,6 +25,15 @@ dependencies:
       path: libs/android/media_kit_libs_android_video
       ref: native
 
+# Keep media_kit_video on the exact same customized media_kit revision
+# used by the original PiliPlus dependency overrides.
+dependency_overrides:
+  media_kit:
+    git:
+      url: https://github.com/My-Responsitories/media-kit.git
+      path: media_kit
+      ref: native
+
 flutter:
   module:
     androidX: true
