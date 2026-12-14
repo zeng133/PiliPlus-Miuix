@@ -36,7 +36,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     private var surfaceReady = false
     private var released = false
     private var pendingSeekMs = 0L
-    private var lastSourceKey: String? = null
+    private var lastSourceRequestId: Long? = null
 
     private var videoUrls: List<String> = emptyList()
     private var audioUrls: List<String> = emptyList()
@@ -146,18 +146,18 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     }
 
     fun setSource(
+        requestId: Long,
         videoStreamUrls: List<String>,
         audioStreamUrls: List<String>,
         startPositionMs: Long = 0L,
     ) {
         if (released) return
         require(videoStreamUrls.isNotEmpty()) { "没有可播放的视频地址" }
-        val sourceKey = videoStreamUrls.first() + "|" + audioStreamUrls.firstOrNull().orEmpty()
-        if (sourceKey == lastSourceKey && startPositionMs == pendingSeekMs) return
+        if (requestId == lastSourceRequestId) return
 
-        lastSourceKey = sourceKey
-        videoUrls = videoStreamUrls.filter(String::isNotBlank).distinct()
-        audioUrls = audioStreamUrls.filter(String::isNotBlank).distinct()
+        lastSourceRequestId = requestId
+        videoUrls = videoStreamUrls.filter { it.isNotBlank() }.distinct()
+        audioUrls = audioStreamUrls.filter { it.isNotBlank() }.distinct()
         videoVariantIndex = 0
         audioVariantIndex = 0
         pendingSeekMs = max(0L, startPositionMs)
