@@ -32,6 +32,31 @@ data class VideoDetail(
     val parts: List<VideoPart>,
 )
 
+data class PlayQualityOption(
+    val id: Int,
+    val label: String,
+)
+
+data class PlayAudioOption(
+    val id: Int,
+    val label: String,
+)
+
+data class PlaySource(
+    /** Primary CDN URL followed by Bilibili's backup_url values. */
+    val videoUrls: List<String>,
+    /** DASH audio URL followed by its backup_url values; empty for durl. */
+    val audioUrls: List<String>,
+    val durationMs: Long,
+    val quality: Int,
+    val qualityLabel: String,
+    val audioQuality: Int?,
+    val audioQualityLabel: String,
+    val availableQualities: List<PlayQualityOption>,
+    val availableAudio: List<PlayAudioOption>,
+    val videoCodec: String?,
+)
+
 class VideoDetailRepository {
     suspend fun load(aid: Long = 0L, bvid: String = ""): VideoDetail = withContext(Dispatchers.IO) {
         require(aid > 0L || bvid.isNotBlank()) { "缺少视频编号" }
@@ -67,55 +92,170 @@ class VideoDetailRepository {
         )
     }
 
-    suspend fun loadPlayUrl(aid: Long, cid: Long, bvid: String): String = withContext(Dispatchers.IO) {
+    /**
+     * Fetch the same DASH-capable playurl response used by original PiliPlus.
+     * fnval=4048 requests DASH, Dolby/FLAC and newer stream formats; fnval=0
+     * only exposed legacy durl in the old native implementation.
+     */
+    suspend fun loadPlaySource(
+        aid: Long,
+        cid: Long,
+        bvid: String,
+        quality: Int = 80,
+        audioQuality: Int? = null,
+    ): PlaySource = withContext(Dispatchers.IO) {
+        require(aid > 0L && cid > 0L) { "视频编号无效" }
         val mixinKey = loadWbiMixinKey()
         val referer = "https://www.bilibili.com/video/$bvid/"
         val baseParams = linkedMapOf(
             "avid" to aid.toString(),
+            "bvid" to bvid,
             "cid" to cid.toString(),
-            "qn" to "80",
+            "qn" to quality.toString(),
             "fnver" to "0",
-            "fnval" to "0",
+            "fnval" to "4048",
             "fourk" to "1",
+            "voice_balance" to "0",
+            "web_location" to "1315873",
             "otype" to "json",
         )
-        var lastMessage = "当前视频没有可用的 MP4 播放流"
-        for (quality in listOf("80", "64", "32", "16")) {
-            val params = baseParams.toMutableMap().apply { this["qn"] = quality }
-            val wts = System.currentTimeMillis() / 1000L
-            params["wts"] = wts.toString()
-            val query = params.toSortedMap().entries.joinToString("&") { (key, value) ->
-                "${encodeWbi(key)}=${encodeWbi(value.replace(Regex("[!'()*]"), ""))}"
-            }
-            val wRid = md5(query + mixinKey)
-            val url = "https://api.bilibili.com/x/player/wbi/playurl?$query&w_rid=$wRid"
-            val root = JSONObject(BiliApiClient.get(url, referer))
-            val code = root.optInt("code", -1)
-            if (code != 0) {
-                lastMessage = root.optString("message").ifBlank { "播放地址请求失败（$code）" }
-                if (code == -10403 || code == -403 || code == -352) {
-                    lastMessage += "（B站风控或播放权限限制）"
+        val wts = System.currentTimeMillis() / 1000L
+        val queryParams = baseParams.toMutableMap().apply {
+            this["wts"] = wts.toString()
+        }
+        val query = queryParams.toSortedMap().entries.joinToString("&") { (key, value) ->
+            "${encodeWbi(key)}=${encodeWbi(value.replace(Regex("[!'()*]"), ""))}"
+        }
+        val wRid = md5(query + mixinKey)
+        val url = "https://api.bilibili.com/x/player/wbi/playurl?$query&w_rid=$wRid"
+        val root = JSONObject(BiliApiClient.get(url, referer))
+        val code = root.optInt("code", -1)
+        check(code == 0) {
+            val message = root.optString("message").ifBlank { "播放地址请求失败（$code）" }
+            if (code == -10403 || code == -403 || code == -352) "$message（B站风控或播放权限限制）" else message
+        }
+        val data = root.optJSONObject("data") ?: error("B站未返回播放信息")
+
+        val supportFormats = data.optJSONArray("support_formats") ?: JSONArray()
+        val qualityOptions = buildList {
+            for (index in 0 until supportFormats.length()) {
+                val item = supportFormats.optJSONObject(index) ?: continue
+                val id = item.optInt("quality")
+                if (id > 0 && none { it.id == id }) {
+                    add(PlayQualityOption(
+                        id = id,
+                        label = item.optString("new_description")
+                            .ifBlank { item.optString("display_desc") }
+                            .ifBlank { qualityName(id) },
+                    ))
                 }
-                continue
             }
-            val data = root.optJSONObject("data") ?: continue
-            val durl = data.optJSONArray("durl") ?: JSONArray()
-            for (i in 0 until durl.length()) {
-                val stream = durl.optJSONObject(i) ?: continue
-                val direct = stream.optString("url")
-                if (direct.startsWith("https://") || direct.startsWith("http://")) return@withContext direct
-                val backups = stream.optJSONArray("backup_url") ?: stream.optJSONArray("backupUrl") ?: JSONArray()
-                for (j in 0 until backups.length()) {
-                    val backup = backups.optString(j)
-                    if (backup.startsWith("https://") || backup.startsWith("http://")) return@withContext backup
+        }.ifEmpty { listOf(PlayQualityOption(80, "1080P")) }
+
+        val dash = data.optJSONObject("dash")
+        if (dash != null) {
+            val videos = dash.optJSONArray("video") ?: JSONArray()
+            check(videos.length() > 0) { "B站返回了 DASH，但没有可用的视频轨道" }
+            val videoObjects = (0 until videos.length()).mapNotNull { videos.optJSONObject(it) }
+            val selectedVideo = videoObjects.firstOrNull { it.optInt("id") == quality }
+                ?: videoObjects.firstOrNull { it.optInt("id") <= quality }
+                ?: videoObjects.first()
+            val videoUrls = streamUrls(selectedVideo)
+            check(videoUrls.isNotEmpty()) { "B站视频轨道没有可用 CDN 地址" }
+
+            val audioObjects = buildList {
+                dash.optJSONObject("flac")?.optJSONObject("audio")?.let(::add)
+                val dolby = dash.optJSONObject("dolby")?.optJSONArray("audio") ?: JSONArray()
+                for (index in 0 until dolby.length()) dolby.optJSONObject(index)?.let(::add)
+                val normal = dash.optJSONArray("audio") ?: JSONArray()
+                for (index in 0 until normal.length()) normal.optJSONObject(index)?.let(::add)
+            }
+            val audioOptions = audioObjects.map { item ->
+                val id = item.optInt("id")
+                PlayAudioOption(id, audioName(id, item))
+            }.distinctBy { it.id }
+            val selectedAudio = audioObjects.firstOrNull { it.optInt("id") == audioQuality }
+                ?: audioObjects.firstOrNull()
+            val audioUrls = selectedAudio?.let(::streamUrls).orEmpty()
+            check(audioObjects.isEmpty() || audioUrls.isNotEmpty()) { "B站音频轨道没有可用 CDN 地址" }
+
+            return@withContext PlaySource(
+                videoUrls = videoUrls,
+                audioUrls = audioUrls,
+                durationMs = dash.optLong("duration").takeIf { it > 0L }?.times(1000L)
+                    ?: data.optLong("timelength"),
+                quality = selectedVideo.optInt("id"),
+                qualityLabel = qualityOptions.firstOrNull { it.id == selectedVideo.optInt("id") }?.label
+                    ?: qualityName(selectedVideo.optInt("id")),
+                audioQuality = selectedAudio?.optInt("id"),
+                audioQualityLabel = selectedAudio?.let { audioName(it.optInt("id"), it) }.orEmpty(),
+                availableQualities = qualityOptions,
+                availableAudio = audioOptions,
+                videoCodec = selectedVideo.optString("codecs").ifBlank { null },
+            )
+        }
+
+        // Legacy durl remains a fallback for accounts/videos for which DASH is
+        // unavailable. Each entry is one sequential segment; the original
+        // player supports the standard single-file durl endpoint here.
+        val durl = data.optJSONArray("durl") ?: JSONArray()
+        val firstDurl = durl.optJSONObject(0) ?: error("B站没有返回可播放的视频流")
+        val durlUrls = streamUrls(firstDurl)
+        check(durlUrls.isNotEmpty()) { "B站返回的 durl 地址为空" }
+        val actualQuality = data.optInt("quality", quality)
+        PlaySource(
+            videoUrls = durlUrls,
+            audioUrls = emptyList(),
+            durationMs = data.optLong("timelength"),
+            quality = actualQuality,
+            qualityLabel = data.optString("format").ifBlank { qualityName(actualQuality) },
+            audioQuality = null,
+            audioQualityLabel = "",
+            availableQualities = qualityOptions,
+            availableAudio = emptyList(),
+            videoCodec = null,
+        )
+    }
+
+    private fun streamUrls(stream: JSONObject): List<String> = buildList {
+        val primary = stream.optString("baseUrl")
+            .ifBlank { stream.optString("base_url") }
+            .ifBlank { stream.optString("url") }
+        if (primary.startsWith("https://") || primary.startsWith("http://")) add(primary)
+        val backups = stream.optJSONArray("backupUrl")
+            ?: stream.optJSONArray("backup_url")
+        if (backups != null) {
+            for (index in 0 until backups.length()) {
+                val backup = backups.optString(index)
+                if ((backup.startsWith("https://") || backup.startsWith("http://")) && backup !in this) {
+                    add(backup)
                 }
-            }
-            val dash = data.optJSONObject("dash")
-            if (dash != null && (dash.optJSONArray("video")?.length() ?: 0) > 0) {
-                lastMessage = "B站仅返回 DASH 分离音视频流，当前播放器尚未完成 DASH 合流，已避免播放无声视频"
             }
         }
-        error(lastMessage)
+    }
+
+    private fun qualityName(id: Int): String = when (id) {
+        127 -> "8K"
+        126 -> "杜比视界"
+        125 -> "HDR"
+        120 -> "4K"
+        116 -> "1080P 60帧"
+        112 -> "1080P 高码率"
+        80 -> "1080P"
+        74 -> "720P 60帧"
+        64 -> "720P"
+        32 -> "480P"
+        16 -> "360P"
+        else -> "画质$id"
+    }
+
+    private fun audioName(id: Int, item: JSONObject): String = when (id) {
+        30251 -> "杜比全景声"
+        30250 -> "杜比全景声"
+        30280 -> "无损 FLAC"
+        30232 -> "高音质"
+        30216 -> "普通音质"
+        else -> item.optString("mime_type").ifBlank { "音质$id" }
     }
 
     private suspend fun loadWbiMixinKey(): String {
