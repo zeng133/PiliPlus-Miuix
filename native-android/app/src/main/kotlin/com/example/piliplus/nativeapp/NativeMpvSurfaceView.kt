@@ -270,12 +270,11 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         val instance = mpv ?: return
         try {
             instance.attachSurface(holder.surface)
-            // Original media_kit binds --wid before switching from vo=null to gpu.
-            val voResult = instance.setOptionString("vo", "gpu")
-            if (voResult < 0) Log.w(TAG, "Unable to enable mpv gpu output: $voResult")
-            instance.setPropertyBoolean("force-window", true)
             surfaceReady = true
-            resizeSurfaceToVideoParams()
+            videoOutputEnabled = false
+            // Keep vo=null until media_kit's video-params stage has supplied
+            // the actual decoded dimensions and the Surface buffer is sized.
+            if (videoWidth > 0 && videoHeight > 0) resizeSurfaceToVideoParams()
             if (videoUrls.isNotEmpty()) loadCurrentVariant()
         } catch (error: Exception) {
             publish { it.copy(isBuffering = false, error = error.message ?: "MPV 视频画面初始化失败") }
