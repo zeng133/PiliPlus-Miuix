@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
@@ -48,7 +47,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit) {
-    val context = LocalContext.current
     val repository = remember { VideoDetailRepository() }
     val scope = rememberCoroutineScope()
 
