@@ -44,6 +44,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     private var audioVariantIndex = 0
     private var videoWidth = 0
     private var videoHeight = 0
+    private var videoOutputEnabled = false
 
     @Volatile
     private var playbackState = NativeMpvPlaybackState()
@@ -296,7 +297,19 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
             runCatching {
                 holder.setFixedSize(width, height)
                 applySurfaceSize(width, height)
-            }.onFailure { Log.w(TAG, "Unable to resize MPV surface to ${width}x$height", it) }
+                if (!videoOutputEnabled) {
+                    val instance = mpv ?: return@runCatching
+                    // The Surface is attached (wid is set), its real video size
+                    // is known, and only now should mpv create the GPU output.
+                    val voResult = instance.setOptionString("vo", "gpu")
+                    if (voResult < 0) {
+                        throw IllegalStateException("启用 MPV GPU 输出失败：$voResult")
+                    }
+                    instance.setPropertyBoolean("force-window", true)
+                    videoOutputEnabled = true
+                    Log.i(TAG, "MPV GPU output enabled at ${width}x$height")
+                }
+            }.onFailure { Log.w(TAG, "Unable to configure MPV surface at ${width}x$height", it) }
         }
     }
 
@@ -307,6 +320,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surfaceReady = false
+        videoOutputEnabled = false
         runCatching {
             mpv?.setOptionString("vo", "null")
             mpv?.setPropertyBoolean("force-window", false)
