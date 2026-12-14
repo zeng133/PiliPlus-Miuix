@@ -52,6 +52,19 @@ jobs:
           cd flutter-player
           flutter pub get
 
+          # In add-to-app builds flutter_plugin_android_lifecycle is a separate
+          # Gradle subproject and its Kotlin DSL cannot resolve the Flutter
+          # app-only "flutter.compileSdkVersion" accessor at script compile time.
+          # Pin only this plugin's compileSdk to the host app's compileSdk=37.
+          lifecycle_gradle="$(find "$PUB_CACHE/hosted/pub.dev" -path '*/flutter_plugin_android_lifecycle-*/android/build.gradle.kts' -print -quit)"
+          if [ -n "$lifecycle_gradle" ]; then
+            sed -i 's/flutter\.compileSdkVersion/37/g' "$lifecycle_gradle"
+            echo "Patched Flutter lifecycle plugin compileSdk to host API 37: $lifecycle_gradle"
+          else
+            echo "::error::flutter_plugin_android_lifecycle Android build script was not found"
+            exit 1
+          fi
+
       - name: Install NDK and CMake
         shell: bash
         run: |
