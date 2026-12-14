@@ -248,34 +248,9 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                             )
                         }
 
-                        // Center transport controls with ten-second seeking.
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            PlayerOverlayChip(
-                                "↶ 10",
-                                onClick = {
-                                    mpvView?.seekTo((playback.positionMs - 10_000L).coerceAtLeast(0L))
-                                    controlsVisible = true
-                                },
-                            )
-                            Spacer(Modifier.size(22.dp))
-                            PlayerOverlayControl(
-                                if (playback.isPlaying) "Ⅱ" else "▶",
-                                onClick = { mpvView?.togglePlayback(); controlsVisible = true },
-                                large = true,
-                            )
-                            Spacer(Modifier.size(22.dp))
-                            PlayerOverlayChip(
-                                "10 ↷",
-                                onClick = {
-                                    mpvView?.seekTo((playback.positionMs + 10_000L).coerceAtMost(playback.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE))
-                                    controlsVisible = true
-                                },
-                            )
-                        }
+                        // PLPlayer keeps the middle of the picture clear;
+                        // double-tap seeking is handled by the video surface.
+                        Spacer(Modifier.weight(1f))
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Canvas(
@@ -306,25 +281,52 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                val parts = detail?.parts.orEmpty()
+                                val currentIndex = parts.indexOfFirst { it.cid == selectedCid }
+                                // Left side mirrors PLPlayer: play/pause, timeline and episode navigation.
+                                PlayerOverlayControl(
+                                    if (playback.isPlaying) "Ⅱ" else "▶",
+                                    onClick = { mpvView?.togglePlayback(); controlsVisible = true },
+                                )
+                                Spacer(Modifier.size(8.dp))
                                 Text(
                                     "${formatPlayerTime(playback.positionMs)} / ${formatPlayerTime(playback.durationMs)}",
                                     color = Color.White,
                                     style = MiuixTheme.textStyles.body2,
                                 )
+                                if (parts.size > 1) {
+                                    Spacer(Modifier.size(6.dp))
+                                    PlayerOverlayChip(
+                                        "上一集",
+                                        onClick = {
+                                            if (currentIndex > 0) detail?.let { loadStream(it, parts[currentIndex - 1].cid) }
+                                        },
+                                        enabled = currentIndex > 0,
+                                    )
+                                    Spacer(Modifier.size(4.dp))
+                                    PlayerOverlayChip(
+                                        "下一集",
+                                        onClick = {
+                                            if (currentIndex >= 0 && currentIndex < parts.lastIndex) detail?.let { loadStream(it, parts[currentIndex + 1].cid) }
+                                        },
+                                        enabled = currentIndex >= 0 && currentIndex < parts.lastIndex,
+                                    )
+                                }
                                 Spacer(Modifier.weight(1f))
+                                // Right side mirrors PLPlayer's configurable option row.
                                 PlayerOverlayChip(
                                     playSource?.qualityLabel ?: "画质",
                                     onClick = { cycleQuality() },
                                     enabled = playSource?.availableQualities?.isNotEmpty() == true && !playLoading,
                                     selected = true,
                                 )
-                                Spacer(Modifier.size(6.dp))
+                                Spacer(Modifier.size(4.dp))
                                 PlayerOverlayChip(
                                     playSource?.audioQualityLabel?.ifBlank { "音轨" } ?: "音轨",
                                     onClick = { cycleAudio() },
                                     enabled = playSource?.availableAudio?.isNotEmpty() == true && !playLoading,
                                 )
-                                Spacer(Modifier.size(6.dp))
+                                Spacer(Modifier.size(4.dp))
                                 PlayerOverlayChip(
                                     "${"%.2f".format(playback.speed).trimEnd('0').trimEnd('.')}×",
                                     onClick = {
@@ -333,30 +335,7 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                                         controlsVisible = true
                                     },
                                 )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                val parts = detail?.parts.orEmpty()
-                                val currentIndex = parts.indexOfFirst { it.cid == selectedCid }
-                                PlayerOverlayChip(
-                                    "上一P",
-                                    onClick = {
-                                        if (currentIndex > 0) detail?.let { loadStream(it, parts[currentIndex - 1].cid) }
-                                    },
-                                    enabled = currentIndex > 0,
-                                )
-                                Spacer(Modifier.size(6.dp))
-                                PlayerOverlayChip(
-                                    "下一P",
-                                    onClick = {
-                                        if (currentIndex >= 0 && currentIndex < parts.lastIndex) detail?.let { loadStream(it, parts[currentIndex + 1].cid) }
-                                    },
-                                    enabled = currentIndex >= 0 && currentIndex < parts.lastIndex,
-                                )
-                                Spacer(Modifier.weight(1f))
+                                Spacer(Modifier.size(4.dp))
                                 PlayerOverlayChip(
                                     "重试",
                                     onClick = {
