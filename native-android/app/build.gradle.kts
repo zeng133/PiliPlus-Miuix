@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.piliplus.nativeapp"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "0.2.0-native"
@@ -60,6 +60,8 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
     implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
     implementation("top.yukonga.miuix.kmp:miuix-nav:0.9.4")
-    implementation("androidx.media3:media3-exoplayer:1.8.0")
-    implementation("androidx.media3:media3-ui:1.8.0")
+    // Same playback core family as original PiliPlus (media_kit/libmpv).
+    // Only arm64-v8a is packaged above, keeping the universal AAR from
+    // contributing its other ABI payloads to the APK.
+    implementation("dev.jdtech.mpv:libmpv:1.1.0")
 }
