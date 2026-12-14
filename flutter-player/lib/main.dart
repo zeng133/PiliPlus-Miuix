@@ -78,14 +78,6 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
     super.initState();
     _channel.setMethodCallHandler(_handleHostCall);
     _channel.invokeMethod<void>('ready');
-    _installPlayerLogs();
-  }
-
-  Future<void> _installPlayerLogs() async {
-    // Keep native MPV logs at error level until a source tells us that the
-    // user has enabled file logging. Player-level logs are forwarded to the
-    // host app only when that setting is enabled.
-    await _ensurePlayer(logEnabled: false);
   }
 
   Future<void> _ensurePlayer({required bool logEnabled}) async {
