@@ -1,9 +1,7 @@
 package com.example.piliplus.nativeapp
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,16 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.piliplus.nativeapp.data.repository.PlaySource
 import com.example.piliplus.nativeapp.data.repository.VideoDetail
 import com.example.piliplus.nativeapp.data.repository.VideoDetailRepository
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
@@ -50,25 +44,22 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit) {
     val repository = remember { VideoDetailRepository() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val activity = remember(context) { context.findPiliPlusActivity() }
 
     var detail by remember(aid, bvid) { mutableStateOf<VideoDetail?>(null) }
     var playSource by remember(aid, bvid) { mutableStateOf<PlaySource?>(null) }
     var selectedCid by remember(aid, bvid) { mutableLongStateOf(0L) }
     var selectedQuality by remember(aid, bvid) { mutableIntStateOf(80) }
     var selectedAudioQuality by remember(aid, bvid) { mutableStateOf<Int?>(null) }
-    var playRequestId by remember(aid, bvid) { mutableLongStateOf(0L) }
 
     var loading by remember(aid, bvid) { mutableStateOf(true) }
     var playLoading by remember(aid, bvid) { mutableStateOf(false) }
     var error by remember(aid, bvid) { mutableStateOf<String?>(null) }
     var playError by remember(aid, bvid) { mutableStateOf<String?>(null) }
-    var playback by remember(aid, bvid) { mutableStateOf(NativeMpvPlaybackState()) }
     var expandedDescription by remember { mutableStateOf(false) }
-    var controlsVisible by remember { mutableStateOf(true) }
-    var speedIndex by remember { mutableIntStateOf(1) }
-    var mpvView by remember { mutableStateOf<NativeMpvSurfaceView?>(null) }
 
-    val playbackSpeeds = listOf(0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0)
+    BackHandler { onBack() }
 
     fun loadStream(
         video: VideoDetail,
@@ -80,9 +71,7 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
         selectedQuality = quality
         playLoading = true
         playError = null
-        playSource = null
-        playRequestId += 1L
-        mpvView?.pause()
+        activity?.sendPlayerCommand("pause")
         scope.launch {
             try {
                 val loaded = repository.loadPlaySource(
@@ -96,9 +85,38 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                 selectedQuality = loaded.quality
                 selectedAudioQuality = loaded.audioQuality
                 playError = null
-                controlsVisible = true
+
+                val partIndex = video.parts.indexOfFirst { it.cid == cid }.coerceAtLeast(0)
+                val payload: Map<String, Any?> = mapOf(
+                    "title" to video.title,
+                    "owner" to video.owner,
+                    "cid" to cid,
+                    "videoUrls" to loaded.videoUrls,
+                    "audioUrls" to loaded.audioUrls,
+                    "qualityLabel" to loaded.qualityLabel,
+                    "audioLabel" to loaded.audioQualityLabel.ifBlank { "音轨" },
+                    "qualities" to loaded.availableQualities.map {
+                        mapOf("id" to it.id, "label" to it.label)
+                    },
+                    "audios" to loaded.availableAudio.map {
+                        mapOf("id" to it.id, "label" to it.label)
+                    },
+                    "parts" to video.parts.map {
+                        mapOf("cid" to it.cid, "page" to it.page, "title" to it.title)
+                    },
+                    "partIndex" to partIndex,
+                    "partCount" to video.parts.size.coerceAtLeast(1),
+                    "logEnabled" to AppFileLogger.isEnabled(),
+                )
+                AppFileLogger.log(
+                    "INFO",
+                    "VideoDetail",
+                    "Sending player source: bvid=${video.bvid}, cid=$cid, qn=${loaded.quality}, videoUrls=${loaded.videoUrls.size}, audioUrls=${loaded.audioUrls.size}",
+                )
+                activity?.sendPlayerCommand("setSource", payload)
             } catch (exception: Exception) {
                 playError = exception.message ?: "获取播放地址失败"
+                AppFileLogger.log("ERROR", "VideoDetail", "Playurl request failed: ${exception.stackTraceToString()}")
             } finally {
                 playLoading = false
             }
@@ -117,34 +135,44 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
             if (cid > 0L) loadStream(video, cid)
         } catch (exception: Exception) {
             error = exception.message ?: "视频详情加载失败"
+            AppFileLogger.log("ERROR", "VideoDetail", "Video detail request failed: ${exception.stackTraceToString()}")
         } finally {
             loading = false
         }
     }
 
-    LaunchedEffect(controlsVisible, playback.isPlaying) {
-        if (controlsVisible && playback.isPlaying) {
-            delay(3500)
-            controlsVisible = false
+    DisposableEffect(activity, detail, selectedCid, selectedQuality, selectedAudioQuality) {
+        activity?.onFlutterPlayerEvent = { name, args ->
+            when (name) {
+                "back" -> onBack()
+                "qualityChange" -> {
+                    val id = (args["id"] as? Number)?.toInt()
+                    val video = detail
+                    if (id != null && video != null) {
+                        loadStream(video, selectedCid, id, selectedAudioQuality)
+                    }
+                }
+                "audioChange" -> {
+                    val id = (args["id"] as? Number)?.toInt()
+                    val video = detail
+                    if (video != null) {
+                        loadStream(video, selectedCid, selectedQuality, id)
+                    }
+                }
+                "partChange" -> {
+                    val cid = (args["cid"] as? Number)?.toLong()
+                    val video = detail
+                    if (cid != null && video != null) loadStream(video, cid)
+                }
+                "retry" -> detail?.let {
+                    loadStream(it, selectedCid, selectedQuality, selectedAudioQuality)
+                }
+            }
         }
-    }
-
-    fun cycleQuality() {
-        val source = playSource ?: return
-        val options = source.availableQualities.sortedByDescending { it.id }
-        if (options.isEmpty()) return
-        val currentIndex = options.indexOfFirst { it.id == source.quality }.coerceAtLeast(0)
-        val next = options[(currentIndex + 1) % options.size]
-        detail?.let { loadStream(it, selectedCid, next.id, selectedAudioQuality) }
-    }
-
-    fun cycleAudio() {
-        val source = playSource ?: return
-        val options = source.availableAudio
-        if (options.isEmpty()) return
-        val currentIndex = options.indexOfFirst { it.id == source.audioQuality }
-        val next = options[(currentIndex + 1).mod(options.size)]
-        detail?.let { loadStream(it, selectedCid, selectedQuality, next.id) }
+        onDispose {
+            activity?.onFlutterPlayerEvent = null
+            activity?.sendPlayerCommand("stop")
+        }
     }
 
     LazyColumn(
@@ -155,224 +183,18 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black),
+                    .aspectRatio(16f / 9f),
             ) {
-                AndroidView(
-                    factory = { viewContext ->
-                        NativeMpvSurfaceView(viewContext).also { view ->
-                            mpvView = view
-                            view.onPlaybackState = { state -> playback = state }
-                        }
-                    },
-                    update = { view ->
-                        mpvView = view
-                        view.onPlaybackState = { state -> playback = state }
-                        playSource?.let { source ->
-                            view.setSource(
-                                requestId = playRequestId,
-                                videoStreamUrls = source.videoUrls,
-                                audioStreamUrls = source.audioUrls,
-                            )
-                        }
-                    },
-                    onRelease = { view ->
-                        view.release()
-                        if (mpvView === view) mpvView = null
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .pointerInput(playback.durationMs, playback.positionMs, playback.isPlaying) {
-                            detectTapGestures(
-                                onTap = { controlsVisible = !controlsVisible },
-                                onDoubleTap = { point ->
-                                    when {
-                                        point.x < size.width / 3f ->
-                                            mpvView?.seekTo((playback.positionMs - 10_000L).coerceAtLeast(0L))
-                                        point.x > size.width * 2f / 3f ->
-                                            mpvView?.seekTo(playback.positionMs + 10_000L)
-                                        else -> mpvView?.togglePlayback()
-                                    }
-                                    controlsVisible = true
-                                },
-                            )
-                        },
-                )
-
-                if (playLoading || playback.isBuffering) {
+                FlutterPlayerHost(Modifier.fillMaxSize())
+                if (playLoading && playSource == null) {
                     Text(
-                        if (playLoading) "正在获取播放地址…" else "正在缓冲…",
+                        "正在获取播放地址…",
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .background(Color(0x99000000))
+                            .clip(CircleShape)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        color = Color.White,
+                        color = MiuixTheme.colorScheme.onSurface,
                     )
-                }
-
-                if (controlsVisible) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    listOf(Color(0x99000000), Color.Transparent, Color(0xCC000000)),
-                                ),
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        // Original PLPlayer-style top bar: back, title and uploader.
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            PlayerOverlayControl("‹", onClick = onBack, large = false)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    detail?.title ?: "视频播放",
-                                    color = Color.White,
-                                    style = MiuixTheme.textStyles.body1,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    detail?.owner.orEmpty(),
-                                    color = Color(0xCCFFFFFF),
-                                    style = MiuixTheme.textStyles.body2,
-                                    maxLines = 1,
-                                )
-                            }
-                            PlayerOverlayChip(
-                                "P ${detail?.parts?.indexOfFirst { it.cid == selectedCid }?.plus(1)?.coerceAtLeast(1) ?: 1}/${detail?.parts?.size ?: 1}",
-                                onClick = { controlsVisible = true },
-                            )
-                        }
-
-                        // PLPlayer keeps the middle of the picture clear;
-                        // double-tap seeking is handled by the video surface.
-                        Spacer(Modifier.weight(1f))
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Canvas(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(12.dp)
-                                    .pointerInput(playback.durationMs) {
-                                        detectTapGestures { point ->
-                                            if (playback.durationMs > 0L && size.width > 0) {
-                                                val target = (point.x / size.width * playback.durationMs).toLong()
-                                                mpvView?.seekTo(target)
-                                                controlsVisible = true
-                                            }
-                                        }
-                                    },
-                            ) {
-                                val fraction = if (playback.durationMs > 0L) {
-                                    (playback.positionMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
-                                } else 0f
-                                val barHeight = 3.dp.toPx()
-                                val top = (size.height - barHeight) / 2f
-                                drawRect(Color(0x66FFFFFF), topLeft = androidx.compose.ui.geometry.Offset(0f, top), size = androidx.compose.ui.geometry.Size(size.width, barHeight))
-                                drawRect(Color(0xFF00A1D6), topLeft = androidx.compose.ui.geometry.Offset(0f, top), size = androidx.compose.ui.geometry.Size(size.width * fraction, barHeight))
-                                drawCircle(Color(0xFF00A1D6), radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(size.width * fraction, size.height / 2f))
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                val parts = detail?.parts.orEmpty()
-                                val currentIndex = parts.indexOfFirst { it.cid == selectedCid }
-                                // Left side mirrors PLPlayer: play/pause, timeline and episode navigation.
-                                PlayerOverlayControl(
-                                    if (playback.isPlaying) "Ⅱ" else "▶",
-                                    onClick = { mpvView?.togglePlayback(); controlsVisible = true },
-                                )
-                                Spacer(Modifier.size(8.dp))
-                                Text(
-                                    "${formatPlayerTime(playback.positionMs)} / ${formatPlayerTime(playback.durationMs)}",
-                                    color = Color.White,
-                                    style = MiuixTheme.textStyles.body2,
-                                )
-                                if (parts.size > 1) {
-                                    Spacer(Modifier.size(6.dp))
-                                    PlayerOverlayChip(
-                                        "上一集",
-                                        onClick = {
-                                            if (currentIndex > 0) detail?.let { loadStream(it, parts[currentIndex - 1].cid) }
-                                        },
-                                        enabled = currentIndex > 0,
-                                    )
-                                    Spacer(Modifier.size(4.dp))
-                                    PlayerOverlayChip(
-                                        "下一集",
-                                        onClick = {
-                                            if (currentIndex >= 0 && currentIndex < parts.lastIndex) detail?.let { loadStream(it, parts[currentIndex + 1].cid) }
-                                        },
-                                        enabled = currentIndex >= 0 && currentIndex < parts.lastIndex,
-                                    )
-                                }
-                                Spacer(Modifier.weight(1f))
-                                // Right side mirrors PLPlayer's configurable option row.
-                                PlayerOverlayChip(
-                                    playSource?.qualityLabel ?: "画质",
-                                    onClick = { cycleQuality() },
-                                    enabled = playSource?.availableQualities?.isNotEmpty() == true && !playLoading,
-                                    selected = true,
-                                )
-                                Spacer(Modifier.size(4.dp))
-                                PlayerOverlayChip(
-                                    playSource?.audioQualityLabel?.ifBlank { "音轨" } ?: "音轨",
-                                    onClick = { cycleAudio() },
-                                    enabled = playSource?.availableAudio?.isNotEmpty() == true && !playLoading,
-                                )
-                                Spacer(Modifier.size(4.dp))
-                                PlayerOverlayChip(
-                                    "${"%.2f".format(playback.speed).trimEnd('0').trimEnd('.')}×",
-                                    onClick = {
-                                        speedIndex = (speedIndex + 1) % playbackSpeeds.size
-                                        mpvView?.setPlaybackSpeed(playbackSpeeds[speedIndex])
-                                        controlsVisible = true
-                                    },
-                                )
-                                Spacer(Modifier.size(4.dp))
-                                PlayerOverlayChip(
-                                    "重试",
-                                    onClick = {
-                                        detail?.let { refreshPlayback(it, selectedCid, selectedQuality, selectedAudioQuality, ::loadStream) }
-                                    },
-                                    enabled = detail != null && !playLoading,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (playError != null || playback.error != null) {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth(0.88f)
-                            .background(Color(0xDD000000), CircleShape)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(
-                            "视频加载失败",
-                            color = Color.White,
-                            style = MiuixTheme.textStyles.body2,
-                            maxLines = 1,
-                        )
-                        Text(
-                            (playError ?: playback.error.orEmpty())
-                                .replace(Regex("https?://\\S+"), "<媒体地址已隐藏>"),
-                            color = Color(0xCCFFFFFF),
-                            style = MiuixTheme.textStyles.body2,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             }
         }
@@ -410,6 +232,26 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                                     }
                                 }
                             }) { Text("重试") }
+                        }
+                    }
+                }
+
+                if (playError != null) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("播放地址获取失败", style = MiuixTheme.textStyles.title3)
+                            Text(playError.orEmpty(), style = MiuixTheme.textStyles.body2)
+                            Button(
+                                onClick = {
+                                    detail?.let {
+                                        loadStream(it, selectedCid, selectedQuality, selectedAudioQuality)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("重新获取") }
                         }
                     }
                 }
@@ -454,7 +296,9 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                             Text(if (expandedDescription) "收起" else "展开")
                         }
                     }
-                    if (video.parts.size > 1) Text("选集", style = MiuixTheme.textStyles.title3)
+                    if (video.parts.size > 1) {
+                        Text("选集", style = MiuixTheme.textStyles.title3)
+                    }
                 }
             }
         }
@@ -481,77 +325,5 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                 }
             }
         }
-    }
-}
-
-private fun formatPlayerTime(milliseconds: Long): String {
-    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-    val hours = totalSeconds / 3600L
-    val minutes = (totalSeconds % 3600L) / 60L
-    val seconds = totalSeconds % 60L
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
-    else "%02d:%02d".format(minutes, seconds)
-}
-
-private fun refreshPlayback(
-    video: VideoDetail?,
-    cid: Long,
-    quality: Int,
-    audioQuality: Int?,
-    reload: (VideoDetail, Long, Int, Int?) -> Unit,
-) {
-    if (video != null && cid > 0L) reload(video, cid, quality, audioQuality)
-}
-
-
-@Composable
-private fun PlayerOverlayControl(
-    label: String,
-    onClick: () -> Unit,
-    large: Boolean = false,
-) {
-    Box(
-        modifier = Modifier
-            .size(if (large) 56.dp else 38.dp)
-            .clip(CircleShape)
-            .background(if (large) Color(0x99000000) else Color(0x77000000))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = Color.White,
-            style = if (large) MiuixTheme.textStyles.title1 else MiuixTheme.textStyles.title3,
-        )
-    }
-}
-
-@Composable
-private fun PlayerOverlayChip(
-    label: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    selected: Boolean = false,
-) {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(
-                when {
-                    !enabled -> Color(0x33000000)
-                    selected -> Color(0xAA00A1D6)
-                    else -> Color(0x77000000)
-                },
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = if (enabled) Color.White else Color(0x88FFFFFF),
-            style = MiuixTheme.textStyles.body2,
-            maxLines = 1,
-        )
     }
 }
