@@ -1,3 +1,7 @@
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -80,8 +84,8 @@ val prepareOriginalMpvNative by tasks.registering {
         outputDir.deleteRecursively()
         abiDir.mkdirs()
 
-        val archiveBytes = java.net.URL(mpvNativeArchiveUrl).openStream().use { it.readBytes() }
-        val actualSha256 = java.security.MessageDigest.getInstance("SHA-256")
+        val archiveBytes = URL(mpvNativeArchiveUrl).openStream().use { it.readBytes() }
+        val actualSha256 = MessageDigest.getInstance("SHA-256")
             .digest(archiveBytes)
             .joinToString("") { "%02x".format(it) }
         check(actualSha256 == mpvNativeArchiveSha256) {
@@ -89,7 +93,7 @@ val prepareOriginalMpvNative by tasks.registering {
         }
 
         var extractedMpv = false
-        java.util.zip.ZipInputStream(archiveBytes.inputStream()).use { zip ->
+        ZipInputStream(archiveBytes.inputStream()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val prefix = "lib/arm64-v8a/"
