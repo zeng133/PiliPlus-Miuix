@@ -7,6 +7,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 data class VideoPart(
     val cid: Long,
@@ -116,7 +118,14 @@ class VideoDetailRepository {
             "fnval" to "4048",
             "fourk" to "1",
             "voice_balance" to "0",
+            "gaia_source" to "pre-load",
+            "isGaiaAvoided" to "true",
             "web_location" to "1315873",
+            // These anti-Gaia fields are part of PiliPlus' original videoUrl request.
+            "dm_img_list" to "[]",
+            "dm_img_str" to base64EncodeRandomString(16, 64),
+            "dm_cover_img_str" to base64EncodeRandomString(32, 128),
+            "dm_img_inter" to """{"ds":[],"wh":[0,0,0],"of":[0,0,0]}""",
             "otype" to "json",
         )
         val wts = System.currentTimeMillis() / 1000L
@@ -252,6 +261,15 @@ class VideoDetailRepository {
         }
     }
 
+    private fun base64EncodeRandomString(minLength: Int, maxLength: Int): String {
+        require(minLength > 0 && maxLength >= minLength)
+        val size = minLength + secureRandom.nextInt(maxLength - minLength + 1)
+        // PiliPlus generates bytes in 0x26..0x7e so '%' never appears in the
+        // anti-Gaia query fields before Base64 encoding.
+        val bytes = ByteArray(size) { (0x26 + secureRandom.nextInt(0x59)).toByte() }
+        return Base64.getEncoder().encodeToString(bytes).dropLast(2)
+    }
+
     private fun qualityName(id: Int): String = when (id) {
         127 -> "8K"
         126 -> "杜比视界"
@@ -300,4 +318,8 @@ class VideoDetailRepository {
         MessageDigest.getInstance("MD5")
             .digest(value.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+
+    companion object {
+        private val secureRandom = SecureRandom()
+    }
 }
