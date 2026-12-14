@@ -296,6 +296,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
             runCatching {
                 holder.setFixedSize(width, height)
                 applySurfaceSize(width, height)
+                mpv?.refreshSurface()
                 if (!videoOutputEnabled) {
                     val instance = mpv ?: return@runCatching
                     // The Surface is attached (wid is set), its real video size
