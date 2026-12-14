@@ -215,54 +215,73 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                             .fillMaxSize()
                             .background(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    listOf(Color(0x88000000), Color.Transparent, Color(0xAA000000)),
+                                    listOf(Color(0x99000000), Color.Transparent, Color(0xCC000000)),
                                 ),
                             )
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        // Original PLPlayer-style top bar: back, title and uploader.
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Button(onClick = onBack) { Text("返回") }
-                            Spacer(Modifier.weight(1f))
-                            Text("PiliPlus MPV", color = Color.White, style = MiuixTheme.textStyles.body2)
+                            PlayerOverlayControl("‹", onClick = onBack, large = false)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    detail?.title ?: "视频播放",
+                                    color = Color.White,
+                                    style = MiuixTheme.textStyles.body1,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    detail?.owner.orEmpty(),
+                                    color = Color(0xCCFFFFFF),
+                                    style = MiuixTheme.textStyles.body2,
+                                    maxLines = 1,
+                                )
+                            }
+                            PlayerOverlayChip(
+                                "P ${detail?.parts?.indexOfFirst { it.cid == selectedCid }?.plus(1)?.coerceAtLeast(1) ?: 1}/${detail?.parts?.size ?: 1}",
+                                onClick = { controlsVisible = true },
+                            )
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                Button(
-                                    onClick = {
-                                        val parts = detail?.parts.orEmpty()
-                                        val index = parts.indexOfFirst { it.cid == selectedCid }
-                                        if (index > 0) detail?.let { loadStream(it, parts[index - 1].cid) }
-                                    },
-                                    enabled = detail?.parts?.size?.let { it > 1 } == true,
-                                ) { Text("上一P") }
+                        // Center transport controls with ten-second seeking.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            PlayerOverlayChip(
+                                "↶ 10",
+                                onClick = {
+                                    mpvView?.seekTo((playback.positionMs - 10_000L).coerceAtLeast(0L))
+                                    controlsVisible = true
+                                },
+                            )
+                            Spacer(Modifier.size(22.dp))
+                            PlayerOverlayControl(
+                                if (playback.isPlaying) "Ⅱ" else "▶",
+                                onClick = { mpvView?.togglePlayback(); controlsVisible = true },
+                                large = true,
+                            )
+                            Spacer(Modifier.size(22.dp))
+                            PlayerOverlayChip(
+                                "10 ↷",
+                                onClick = {
+                                    mpvView?.seekTo((playback.positionMs + 10_000L).coerceAtMost(playback.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE))
+                                    controlsVisible = true
+                                },
+                            )
+                        }
 
-                                Button(onClick = { mpvView?.togglePlayback(); controlsVisible = true }) {
-                                    Text(if (playback.isPlaying) "暂停" else "播放")
-                                }
-
-                                Button(
-                                    onClick = {
-                                        val parts = detail?.parts.orEmpty()
-                                        val index = parts.indexOfFirst { it.cid == selectedCid }
-                                        if (index >= 0 && index < parts.lastIndex) detail?.let { loadStream(it, parts[index + 1].cid) }
-                                    },
-                                    enabled = detail?.parts?.size?.let { it > 1 } == true,
-                                ) { Text("下一P") }
-                            }
-
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(5.dp)
+                                    .height(12.dp)
                                     .pointerInput(playback.durationMs) {
                                         detectTapGestures { point ->
                                             if (playback.durationMs > 0L && size.width > 0) {
@@ -273,33 +292,78 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                                         }
                                     },
                             ) {
-                                drawRect(Color(0x66FFFFFF))
                                 val fraction = if (playback.durationMs > 0L) {
                                     (playback.positionMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
                                 } else 0f
-                                drawRect(
-                                    Color(0xFF00A1D6),
-                                    size = androidx.compose.ui.geometry.Size(size.width * fraction, size.height),
-                                )
+                                val barHeight = 3.dp.toPx()
+                                val top = (size.height - barHeight) / 2f
+                                drawRect(Color(0x66FFFFFF), topLeft = androidx.compose.ui.geometry.Offset(0f, top), size = androidx.compose.ui.geometry.Size(size.width, barHeight))
+                                drawRect(Color(0xFF00A1D6), topLeft = androidx.compose.ui.geometry.Offset(0f, top), size = androidx.compose.ui.geometry.Size(size.width * fraction, barHeight))
+                                drawCircle(Color(0xFF00A1D6), radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(size.width * fraction, size.height / 2f))
                             }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
                                     "${formatPlayerTime(playback.positionMs)} / ${formatPlayerTime(playback.durationMs)}",
                                     color = Color.White,
                                     style = MiuixTheme.textStyles.body2,
                                 )
-                                Button(onClick = {
-                                    speedIndex = (speedIndex + 1) % playbackSpeeds.size
-                                    mpvView?.setPlaybackSpeed(playbackSpeeds[speedIndex])
-                                    controlsVisible = true
-                                }) {
-                                    Text("倍速 ${"%.2f".format(playbackSpeeds[speedIndex]).trimEnd('0').trimEnd('.') }×")
-                                }
+                                Spacer(Modifier.weight(1f))
+                                PlayerOverlayChip(
+                                    playSource?.qualityLabel ?: "画质",
+                                    onClick = { cycleQuality() },
+                                    enabled = playSource?.availableQualities?.isNotEmpty() == true && !playLoading,
+                                    selected = true,
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                PlayerOverlayChip(
+                                    playSource?.audioQualityLabel?.ifBlank { "音轨" } ?: "音轨",
+                                    onClick = { cycleAudio() },
+                                    enabled = playSource?.availableAudio?.isNotEmpty() == true && !playLoading,
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                PlayerOverlayChip(
+                                    "${"%.2f".format(playback.speed).trimEnd('0').trimEnd('.')}×",
+                                    onClick = {
+                                        speedIndex = (speedIndex + 1) % playbackSpeeds.size
+                                        mpvView?.setPlaybackSpeed(playbackSpeeds[speedIndex])
+                                        controlsVisible = true
+                                    },
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val parts = detail?.parts.orEmpty()
+                                val currentIndex = parts.indexOfFirst { it.cid == selectedCid }
+                                PlayerOverlayChip(
+                                    "上一P",
+                                    onClick = {
+                                        if (currentIndex > 0) detail?.let { loadStream(it, parts[currentIndex - 1].cid) }
+                                    },
+                                    enabled = currentIndex > 0,
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                PlayerOverlayChip(
+                                    "下一P",
+                                    onClick = {
+                                        if (currentIndex >= 0 && currentIndex < parts.lastIndex) detail?.let { loadStream(it, parts[currentIndex + 1].cid) }
+                                    },
+                                    enabled = currentIndex >= 0 && currentIndex < parts.lastIndex,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                PlayerOverlayChip(
+                                    "重试",
+                                    onClick = {
+                                        detail?.let { refreshPlayback(it, selectedCid, selectedQuality, selectedAudioQuality, ::loadStream) }
+                                    },
+                                    enabled = detail != null && !playLoading,
+                                )
                             }
                         }
                     }
@@ -327,29 +391,6 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { cycleQuality() },
-                        enabled = playSource?.availableQualities?.isNotEmpty() == true && !playLoading,
-                    ) {
-                        Text(playSource?.qualityLabel ?: "画质")
-                    }
-                    Button(
-                        onClick = { cycleAudio() },
-                        enabled = playSource?.availableAudio?.isNotEmpty() == true && !playLoading,
-                    ) {
-                        Text(playSource?.audioQualityLabel?.ifBlank { "音轨" } ?: "音轨")
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Button(
-                        onClick = { refreshPlayback(detail, selectedCid, selectedQuality, selectedAudioQuality, ::loadStream) },
-                        enabled = detail != null && !playLoading,
-                    ) { Text("重试") }
-                }
-
                 if (loading) {
                     Text("正在加载视频信息…")
                 } else if (error != null) {
@@ -467,4 +508,57 @@ private fun refreshPlayback(
     reload: (VideoDetail, Long, Int, Int?) -> Unit,
 ) {
     if (video != null && cid > 0L) reload(video, cid, quality, audioQuality)
+}
+
+
+@Composable
+private fun PlayerOverlayControl(
+    label: String,
+    onClick: () -> Unit,
+    large: Boolean = false,
+) {
+    Box(
+        modifier = Modifier
+            .size(if (large) 56.dp else 38.dp)
+            .clip(CircleShape)
+            .background(if (large) Color(0x99000000) else Color(0x77000000))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = Color.White,
+            style = if (large) MiuixTheme.textStyles.title1 else MiuixTheme.textStyles.title3,
+        )
+    }
+}
+
+@Composable
+private fun PlayerOverlayChip(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(
+                when {
+                    !enabled -> Color(0x33000000)
+                    selected -> Color(0xAA00A1D6)
+                    else -> Color(0x77000000)
+                },
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (enabled) Color.White else Color(0x88FFFFFF),
+            style = MiuixTheme.textStyles.body2,
+            maxLines = 1,
+        )
+    }
 }
