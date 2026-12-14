@@ -42,10 +42,10 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     private var audioUrls: List<String> = emptyList()
     private var videoVariantIndex = 0
     private var audioVariantIndex = 0
-    private var pendingAudioUrl: String? = null
     private var videoWidth = 0
     private var videoHeight = 0
     private var videoOutputEnabled = false
+    @Volatile private var lastMpvErrorSummary: String? = null
 
     @Volatile
     private var playbackState = NativeMpvPlaybackState()
@@ -55,8 +55,12 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
             val message = text.trim()
             when {
                 level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_ERROR -> {
+                    // Keep the full message in logcat for diagnosis, but never
+                    // render a signed CDN URL over the entire video viewport.
                     Log.e(TAG, "$prefix: $message")
-                    publish { it.copy(error = "$prefix: $message", isBuffering = false) }
+                    lastMpvErrorSummary = "$prefix: " +
+                        message.replace(Regex("https?://\\S+"), "<媒体地址已隐藏>")
+                            .take(140)
                 }
                 level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_WARN -> {
                     Log.w(TAG, "$prefix: $message")
@@ -76,10 +80,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
                             mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, seek / 1000.0), "absolute+exact"))
                         }.onFailure { Log.w(TAG, "Initial seek failed", it) }
                     }
-                    // Load the DASH video URL as the primary media item. Add the
-                    // separate audio URL only after the video demuxer has loaded.
-                    // This avoids EDL track-selection failures seen on some streams.
-                    attachDashAudio()
+                    lastMpvErrorSummary = null
                     runCatching { mpv?.setPropertyBoolean("pause", false) }
                     publish { it.copy(error = null, isBuffering = false) }
                 }
@@ -93,8 +94,13 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
             if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) {
                 Log.e(TAG, "MPV end-file error=$error reason=$reason")
                 if (tryNextCdn()) return
-                val detail = playbackState.error
-                publish { it.copy(isBuffering = false, error = detail ?: "MPV 加载失败（错误码 $error）") }
+                val detail = lastMpvErrorSummary
+                publish {
+                    it.copy(
+                        isBuffering = false,
+                        error = detail ?: "视频流打开失败（MPV 错误码 $error）",
+                    )
+                }
             } else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF) {
                 publish { it.copy(isPlaying = false, isBuffering = false) }
             }
@@ -175,8 +181,12 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         instance.requestLogMessages("warn")
         instance.init()
         instance.addLogObserver(logObserver)
-        // force-window is a runtime property after mpv_initialize(); using
-        // mpv_set_option_string here silently diverges from media_kit.
+        // PiliPlus calls media_kit Player.setMediaHeader after initialization.
+        // Apply the same properties at runtime instead of relying only on
+        // option parsing before mpv_initialize().
+        instance.setPropertyString("user-agent", USER_AGENT)
+        instance.setPropertyString("referrer", REFERER)
+        // force-window is a runtime property after mpv_initialize().
         instance.setPropertyBoolean("force-window", false)
         instance.addObserver(observer)
         instance.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
@@ -209,20 +219,28 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         if (surfaceReady) loadCurrentVariant()
     }
 
+    private fun buildEdlSource(videoUrl: String, audioUrl: String?): String {
+        if (audioUrl.isNullOrBlank()) return videoUrl
+        // This is the exact EDL layout used by PLPlayerController._createVideoController.
+        return "edl://!no_chapters;%${videoUrl.length}%$videoUrl;!new_stream;!no_chapters;%${audioUrl.length}%$audioUrl"
+    }
+
     private fun loadCurrentVariant() {
         val instance = mpv ?: return
         if (!surfaceReady || videoUrls.isEmpty()) return
         val video = videoUrls.getOrNull(videoVariantIndex) ?: return
-        pendingAudioUrl = audioUrls.getOrNull(audioVariantIndex)
+        val audio = audioUrls.getOrNull(audioVariantIndex)
+        val source = buildEdlSource(video, audio)
+        lastMpvErrorSummary = null
         publish { it.copy(isBuffering = true, error = null, positionMs = pendingSeekMs) }
         Log.i(
             TAG,
-            "Opening direct DASH video stream (video CDN ${videoVariantIndex + 1}/${videoUrls.size}, audio available=${pendingAudioUrl != null})",
+            "Opening PLPlayer-style EDL: video ${videoVariantIndex + 1}/${videoUrls.size}, audio ${audioVariantIndex + 1}/${audioUrls.size.coerceAtLeast(1)}",
         )
         try {
-            val result = instance.command(arrayOf("loadfile", video, "replace"))
+            val result = instance.command(arrayOf("loadfile", source, "replace"))
             if (result < 0 && !tryNextCdn()) {
-                publish { it.copy(isBuffering = false, error = "MPV 拒绝视频流（错误码 $result）") }
+                publish { it.copy(isBuffering = false, error = "MPV 拒绝播放源（错误码 $result）") }
             }
         } catch (error: Exception) {
             if (!tryNextCdn()) {
@@ -231,34 +249,20 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         }
     }
 
-    private fun attachDashAudio() {
-        val instance = mpv ?: return
-        val audio = pendingAudioUrl ?: return
-        try {
-            val result = instance.command(arrayOf("audio-add", audio, "select"))
-            if (result < 0) {
-                Log.w(TAG, "MPV audio-add failed with code=$result; video playback will continue")
-                if (audioVariantIndex + 1 < audioUrls.size) {
-                    audioVariantIndex += 1
-                    pendingAudioUrl = audioUrls.getOrNull(audioVariantIndex)
-                    attachDashAudio()
-                }
-            } else {
-                Log.i(TAG, "DASH audio track attached")
-            }
-        } catch (error: Exception) {
-            Log.w(TAG, "Unable to attach DASH audio; video playback will continue", error)
-        }
-    }
-
     private fun tryNextCdn(): Boolean {
         if (videoUrls.isEmpty()) return false
         if (videoVariantIndex + 1 < videoUrls.size) {
             videoVariantIndex += 1
+        } else if (audioUrls.isNotEmpty() && audioVariantIndex + 1 < audioUrls.size) {
+            videoVariantIndex = 0
+            audioVariantIndex += 1
         } else {
             return false
         }
-        Log.w(TAG, "Retrying video CDN: ${videoVariantIndex + 1}/${videoUrls.size}")
+        Log.w(
+            TAG,
+            "Retrying PLPlayer CDN combination: video ${videoVariantIndex + 1}/${videoUrls.size}, audio ${audioVariantIndex + 1}/${audioUrls.size.coerceAtLeast(1)}",
+        )
         loadCurrentVariant()
         return true
     }
@@ -375,5 +379,6 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         // Same desktop user-agent as original PiliPlus BrowserUa.pc.
         private const val USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.2 Safari/605.1.15"
+        private const val REFERER = "https://www.bilibili.com"
     }
 }
