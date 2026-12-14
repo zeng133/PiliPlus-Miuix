@@ -42,6 +42,8 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     private var audioUrls: List<String> = emptyList()
     private var videoVariantIndex = 0
     private var audioVariantIndex = 0
+    private var videoWidth = 0
+    private var videoHeight = 0
 
     @Volatile
     private var playbackState = NativeMpvPlaybackState()
@@ -68,6 +70,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
 
         override fun eventEndFile(reason: Int, error: Int) {
             if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) {
+                Log.e(TAG, "MPV end-file error=$error reason=$reason")
                 if (tryNextCdn()) return
                 publish { it.copy(isBuffering = false, error = "MPV 加载失败（错误码 $error）") }
             } else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF) {
@@ -78,7 +81,7 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         override fun eventProperty(property: String, value: Double) {
             when (property) {
                 "time-pos" -> publish { it.copy(positionMs = (value * 1000.0).toLong().coerceAtLeast(0L)) }
-                "duration/full" -> publish { it.copy(durationMs = (value * 1000.0).toLong().coerceAtLeast(0L)) }
+                "duration" -> publish { it.copy(durationMs = (value * 1000.0).toLong().coerceAtLeast(0L)) }
                 "speed" -> publish { it.copy(speed = value.takeIf { rate -> rate > 0 } ?: 1.0) }
             }
         }
@@ -91,8 +94,16 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         }
 
         override fun eventProperty(property: String, value: Long) {
-            if (property == "cache-buffering-state") {
-                publish { it.copy(isBuffering = value in 0L..99L) }
+            when (property) {
+                "cache-buffering-state" -> publish { it.copy(isBuffering = value in 0L..99L) }
+                "video-params/w" -> {
+                    videoWidth = value.toInt().coerceAtLeast(0)
+                    resizeSurfaceToVideoParams()
+                }
+                "video-params/h" -> {
+                    videoHeight = value.toInt().coerceAtLeast(0)
+                    resizeSurfaceToVideoParams()
+                }
             }
         }
     }
@@ -109,15 +120,21 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
             ?: throw IllegalStateException("libmpv 初始化失败")
         mpv = instance
 
-        // Phone defaults and bounded cache, based on PiliPlus/MPV Android defaults.
+        // Match original PiliPlus media_kit AndroidVideoController defaults:
+        // keep VO disabled until a Surface has been attached and its size is known.
         val options = linkedMapOf(
             "config" to "no",
             "profile" to "fast",
-            "vo" to "gpu",
-            "gpu-context" to "android",
-            "opengl-es" to "yes",
+            "vo" to "null",
+            "vid" to "auto",
             "hwdec" to "auto-safe",
             "hwdec-codecs" to "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1",
+            "opengl-es" to "yes",
+            "gpu-context" to "android",
+            "force-window" to "yes",
+            "sub-use-margins" to "no",
+            "sub-font-provider" to "none",
+            "sub-scale-with-window" to "yes",
             "ao" to "audiotrack,opensles",
             "audio-set-media-role" to "yes",
             "tls-verify" to "yes",
@@ -127,8 +144,6 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
             "demuxer-max-bytes" to (64L * 1024L * 1024L).toString(),
             "demuxer-max-back-bytes" to (64L * 1024L * 1024L).toString(),
             "network-timeout" to "30",
-            "force-window" to "no",
-            "idle" to "once",
         )
         options.forEach { (name, value) ->
             val result = instance.setOptionString(name, value)
@@ -137,10 +152,14 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
 
         instance.requestLogMessages("warn")
         instance.init()
-        instance.setOptionString("force-window", "no")
+        // force-window is a runtime property after mpv_initialize(); using
+        // mpv_set_option_string here silently diverges from media_kit.
+        instance.setPropertyBoolean("force-window", false)
         instance.addObserver(observer)
         instance.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
-        instance.observeProperty("duration/full", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        instance.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        instance.observeProperty("video-params/w", MPVLib.MpvFormat.MPV_FORMAT_INT64)
+        instance.observeProperty("video-params/h", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         instance.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         instance.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         instance.observeProperty("speed", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
@@ -181,7 +200,10 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         val source = buildEdlSource(video, audio)
         publish { it.copy(isBuffering = true, error = null, positionMs = pendingSeekMs) }
         try {
-            instance.command(arrayOf("loadfile", source, "replace"))
+            val result = instance.command(arrayOf("loadfile", source, "replace"))
+            if (result < 0 && !tryNextCdn()) {
+                publish { it.copy(isBuffering = false, error = "MPV 拒绝播放源（错误码 $result）") }
+            }
         } catch (error: Exception) {
             if (!tryNextCdn()) {
                 publish { it.copy(isBuffering = false, error = error.message ?: "MPV 打开视频流失败") }
@@ -247,8 +269,12 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
         val instance = mpv ?: return
         try {
             instance.attachSurface(holder.surface)
-            instance.setOptionString("force-window", "yes")
+            // Original media_kit binds --wid before switching from vo=null to gpu.
+            val voResult = instance.setOptionString("vo", "gpu")
+            if (voResult < 0) Log.w(TAG, "Unable to enable mpv gpu output: $voResult")
+            instance.setPropertyBoolean("force-window", true)
             surfaceReady = true
+            resizeSurfaceToVideoParams()
             if (videoUrls.isNotEmpty()) loadCurrentVariant()
         } catch (error: Exception) {
             publish { it.copy(isBuffering = false, error = error.message ?: "MPV 视频画面初始化失败") }
@@ -256,14 +282,34 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        val targetWidth = videoWidth.takeIf { it > 0 } ?: width
+        val targetHeight = videoHeight.takeIf { it > 0 } ?: height
+        applySurfaceSize(targetWidth, targetHeight)
+    }
+
+    private fun resizeSurfaceToVideoParams() {
+        val width = videoWidth
+        val height = videoHeight
+        if (width <= 0 || height <= 0) return
+        post {
+            if (!surfaceReady || released) return@post
+            runCatching {
+                holder.setFixedSize(width, height)
+                applySurfaceSize(width, height)
+            }.onFailure { Log.w(TAG, "Unable to resize MPV surface to ${width}x$height", it) }
+        }
+    }
+
+    private fun applySurfaceSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
         runCatching { mpv?.setPropertyString("android-surface-size", "${width}x$height") }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surfaceReady = false
         runCatching {
-            mpv?.setPropertyString("vo", "null")
-            mpv?.setOptionString("force-window", "no")
+            mpv?.setOptionString("vo", "null")
+            mpv?.setPropertyBoolean("force-window", false)
             mpv?.detachSurface()
         }
     }
@@ -275,7 +321,8 @@ internal class NativeMpvSurfaceView @JvmOverloads constructor(
 
     companion object {
         private const val TAG = "NativeMpv"
+        // Same desktop user-agent as original PiliPlus BrowserUa.pc.
         private const val USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.2 Safari/605.1.15"
     }
 }
