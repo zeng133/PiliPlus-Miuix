@@ -42,6 +42,7 @@ class MainActivity : FlutterFragmentActivity() {
         val cached = FlutterEngineCache.getInstance().get(PLAYER_ENGINE_ID)
         if (cached != null) {
             playerEngine = cached
+            flutterPlayerReady = true
             bindPlayerChannel(cached)
             return cached
         }
