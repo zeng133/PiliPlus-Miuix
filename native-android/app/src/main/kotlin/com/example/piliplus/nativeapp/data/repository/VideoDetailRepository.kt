@@ -244,21 +244,67 @@ class VideoDetailRepository {
         )
     }
 
-    private fun streamUrls(stream: JSONObject): List<String> = buildList {
+    /**
+     * Match PiliPlus VideoUtils.getCdnUrl's URL handling:
+     * - preserve the API's primary URL and backupUrl order by default;
+     * - never rewrite Akamai URLs because their hdnts signature is host-bound;
+     * - keep the signed path and query byte-for-byte when trying alternate
+     *   Bilibili mirror hosts after the API-provided URLs fail.
+     *
+     * The original app allows choosing a CDN in settings. This native build
+     * does not have that setting yet, so the two common mirror fallbacks are
+     * appended after the original URLs instead of replacing the default URL.
+     */
+    private fun streamUrls(stream: JSONObject): List<String> {
         val primary = stream.optString("baseUrl")
             .ifBlank { stream.optString("base_url") }
             .ifBlank { stream.optString("url") }
-        if (primary.startsWith("https://") || primary.startsWith("http://")) add(primary)
+        val urls = linkedSetOf<String>()
+        if (primary.startsWith("https://") || primary.startsWith("http://")) {
+            urls += primary
+        }
         val backups = stream.optJSONArray("backupUrl")
             ?: stream.optJSONArray("backup_url")
         if (backups != null) {
             for (index in 0 until backups.length()) {
                 val backup = backups.optString(index)
-                if ((backup.startsWith("https://") || backup.startsWith("http://")) && backup !in this) {
-                    add(backup)
+                if (backup.startsWith("https://") || backup.startsWith("http://")) {
+                    urls += backup
                 }
             }
         }
+
+        // Bilibili VideoUtils keeps Akamai signatures intact. Only the
+        // ordinary upos mirror host is eligible for host substitution.
+        val alternateHosts = listOf(
+            "upos-sz-mirrorali.bilivideo.com",
+            "upos-sz-mirrorhw.bilivideo.com",
+        )
+        alternateHosts.forEach { host ->
+            rewriteUposMirrorHost(primary, host)?.let(urls::add)
+        }
+        return urls.toList()
+    }
+
+    private fun rewriteUposMirrorHost(url: String, replacementHost: String): String? {
+        val schemeEnd = url.indexOf("://")
+        if (schemeEnd <= 0) return null
+        val authorityStart = schemeEnd + 3
+        val pathStart = url.indexOf('/', authorityStart)
+        if (pathStart <= authorityStart) return null
+        val authority = url.substring(authorityStart, pathStart)
+        val originalHost = authority.substringAfterLast('@').substringBefore(':')
+        if (!originalHost.startsWith("upos-") ||
+            !originalHost.endsWith(".bilivideo.com") ||
+            url.substring(pathStart).substringBefore('?') .startsWith("/upgcxcode/").not()
+        ) return null
+        if (originalHost == replacementHost) return null
+
+        // Replace only the authority's host. Do not parse/re-serialize the
+        // query, because every signed parameter must remain unchanged.
+        return url.substring(0, authorityStart) +
+            replacementHost +
+            url.substring(pathStart)
     }
 
     private fun base64EncodeRandomString(minLength: Int, maxLength: Int): String {
