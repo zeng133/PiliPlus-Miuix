@@ -40,16 +40,16 @@ jobs:
         working-directory: native-android
         run: gradle :app:assembleDebug --stacktrace
 
-      - name: Enforce APK size under 30 MiB
+      - name: Enforce APK size under 30 MB
         working-directory: native-android
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$apk"
           size_bytes="$(stat -c%s "$apk")"
-          max_bytes="$((30 * 1024 * 1024))"
+          max_bytes="30000000"
           echo "APK size: $size_bytes bytes"
           if [ "$size_bytes" -ge "$max_bytes" ]; then
-            echo "::error::APK must be smaller than 30 MiB (actual: $size_bytes bytes)"
+            echo "::error::APK must be smaller than 30 MB (actual: $size_bytes bytes)"
             exit 1
           fi
 
