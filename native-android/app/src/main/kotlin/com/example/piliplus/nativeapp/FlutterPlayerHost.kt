@@ -53,6 +53,6 @@ internal fun FlutterPlayerHost(modifier: Modifier = Modifier) {
 
 internal tailrec fun Context.findPiliPlusActivity(): MainActivity? = when (this) {
     is MainActivity -> this
-    is ContextWrapper -> baseContext.findMainActivity()
+    is ContextWrapper -> baseContext.findPiliPlusActivity()
     else -> null
 }
