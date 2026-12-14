@@ -137,11 +137,12 @@ class VideoDetailRepository {
         val data = root.optJSONObject("data") ?: error("B站未返回播放信息")
 
         val supportFormats = data.optJSONArray("support_formats") ?: JSONArray()
+        val seenQualityIds = mutableSetOf<Int>()
         val qualityOptions = buildList {
             for (index in 0 until supportFormats.length()) {
                 val item = supportFormats.optJSONObject(index) ?: continue
                 val id = item.optInt("quality")
-                if (id > 0 && none { it.id == id }) {
+                if (id > 0 && seenQualityIds.add(id)) {
                     add(PlayQualityOption(
                         id = id,
                         label = item.optString("new_description")
