@@ -115,7 +115,7 @@ val prepareOriginalMpvNative by tasks.registering {
     }
 }
 
-android.sourceSets.getByName("main").jniLibs.srcDir(generatedMpvJniDir)
+android.sourceSets.getByName("main").jniLibs.srcDir(generatedMpvJniDir.get().asFile)
 
 tasks.named("preBuild") {
     dependsOn(prepareOriginalMpvNative)
