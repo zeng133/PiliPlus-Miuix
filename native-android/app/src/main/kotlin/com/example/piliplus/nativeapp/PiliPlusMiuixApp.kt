@@ -109,35 +109,38 @@ fun PiliPlusMiuixApp() {
             containerColor = MiuixTheme.colorScheme.surface,
             topBar = {
                 val route = backStack.lastOrNull()
-                if (route == AppRoute.Root && selectedTab == 0) {
-                    NativeHomeTopBar(
-                        user = AccountRepository().cachedCurrentUser(),
-                        onOpenSearch = { backStack.add(AppRoute.Search) },
-                        onOpenMine = { selectedTab = 2 },
-                    )
-                } else {
-                    val title = when (route) {
-                        AppRoute.Search -> "搜索"
-                        is AppRoute.Video -> "视频详情"
-                        is AppRoute.Following -> "我的关注"
-                        is AppRoute.Fans -> "我的粉丝"
-                        else -> when (selectedTab) {
-                            0 -> "首页"
-                            1 -> "设置"
-                            else -> "我的"
-                        }
-                    }
-                    val isChild = route !is AppRoute.Root
-                    SmallTopAppBar(
-                        title = title,
-                        navigationIcon = if (isChild) {
-                            {
-                                BackNavigationIcon(onClick = {
-                                    if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                                })
+                // The video player draws its own PLPlayer-style in-player
+                // header. Do not stack a second Scaffold app bar above it.
+                if (route !is AppRoute.Video) {
+                    if (route == AppRoute.Root && selectedTab == 0) {
+                        NativeHomeTopBar(
+                            user = AccountRepository().cachedCurrentUser(),
+                            onOpenSearch = { backStack.add(AppRoute.Search) },
+                            onOpenMine = { selectedTab = 2 },
+                        )
+                    } else {
+                        val title = when (route) {
+                            AppRoute.Search -> "搜索"
+                            is AppRoute.Following -> "我的关注"
+                            is AppRoute.Fans -> "我的粉丝"
+                            else -> when (selectedTab) {
+                                0 -> "首页"
+                                1 -> "设置"
+                                else -> "我的"
                             }
-                        } else ({ }),
-                    )
+                        }
+                        val isChild = route !is AppRoute.Root
+                        SmallTopAppBar(
+                            title = title,
+                            navigationIcon = if (isChild) {
+                                {
+                                    BackNavigationIcon(onClick = {
+                                        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                                    })
+                                }
+                            } else ({ }),
+                        )
+                    }
                 }
             },
             bottomBar = {
