@@ -44,7 +44,12 @@ jobs:
             sdkmanager="$sdk_root/cmdline-tools/16.0/bin/sdkmanager"
           fi
           test -x "$sdkmanager"
+          # sdkmanager closes stdin after accepting the licenses; "yes" then
+          # exits with SIGPIPE. Disable pipefail only for this pipeline so
+          # that the accepted-license status, not yes's SIGPIPE, is returned.
+          set +o pipefail
           yes | "$sdkmanager" --licenses
+          set -o pipefail
           "$sdkmanager" --install "ndk;29.0.14206865" "cmake;4.1.2"
 
       - name: Set up Gradle
