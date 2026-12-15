@@ -30,7 +30,7 @@ internal fun FlutterPlayerHost(modifier: Modifier = Modifier) {
                     val fragment = FlutterFragment
                         .withCachedEngine(MainActivity.PLAYER_ENGINE_ID)
                         .renderMode(RenderMode.texture)
-                        .build()
+                        .build<FlutterFragment>()
                     manager.beginTransaction()
                         .setReorderingAllowed(true)
                         .add(id, fragment, fragmentTag)
