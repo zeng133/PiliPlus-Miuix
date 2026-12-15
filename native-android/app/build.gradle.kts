@@ -46,6 +46,11 @@ android {
 
     packaging {
         jniLibs {
+            // Compress native libraries inside the downloaded APK to meet the
+            // APK size budget. Android extracts them at install time because
+            // minSdk is 26; the installed app still loads the normal .so files.
+            useLegacyPackaging = true
+
             // Khronos validation is a large developer diagnostic layer; the
             // production player only needs the system Vulkan implementation.
             excludes += setOf("**/libVkLayer_khronos_validation.so")
