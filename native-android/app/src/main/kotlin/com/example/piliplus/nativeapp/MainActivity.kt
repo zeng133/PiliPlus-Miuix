@@ -2,7 +2,7 @@ package com.example.piliplus.nativeapp
 
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import io.flutter.embedding.android.FlutterFragmentActivity
+import androidx.fragment.app.FragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -10,7 +10,7 @@ import io.flutter.plugin.common.MethodChannel
 import com.example.piliplus.nativeapp.data.account.BiliAccountManager
 import java.util.ArrayDeque
 
-class MainActivity : FlutterFragmentActivity() {
+class MainActivity : FragmentActivity() {
     companion object {
         const val PLAYER_ENGINE_ID = "piliplus_player_engine"
         const val PLAYER_CHANNEL = "com.example.piliplus/player"
