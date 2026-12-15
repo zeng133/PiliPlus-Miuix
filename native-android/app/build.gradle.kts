@@ -25,6 +25,9 @@ android {
 
     buildTypes {
         release {
+            // CI test builds must be installable without private signing secrets.
+            // This debug certificate is only for testing, not production release.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
         debug {
