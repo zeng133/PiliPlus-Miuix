@@ -57,15 +57,23 @@ jobs:
           # Flutter plugin's Android library compileSdk to the host app's API 37.
           patched=0
           while IFS= read -r -d '' plugin_gradle; do
-            if grep -q 'flutter\.compileSdkVersion' "$plugin_gradle"; then
-              sed -i 's/flutter\.compileSdkVersion/37/g' "$plugin_gradle"
-              echo "Patched Android plugin compileSdk: $plugin_gradle"
+            if grep -Eq 'flutter\\.compileSdkVersion|compileSdkVersion[[:space:]]+[0-9]+|compileSdk[[:space:]]*=?[[:space:]]*[0-9]+' "$plugin_gradle"; then
+              # Normalize both Groovy and Kotlin DSL plugin declarations. Some
+              # pub.dev plugins pin a numeric API (e.g. 36), while others use
+              # Flutter's extension accessor and are rewritten directly.
+              sed -i -E \
+                -e 's/flutter\\.compileSdkVersion/37/g' \
+                -e 's/compileSdkVersion[[:space:]]+[0-9]+/compileSdkVersion 37/g' \
+                -e 's/compileSdk[[:space:]]*=[[:space:]]*[0-9]+/compileSdk = 37/g' \
+                -e 's/compileSdk[[:space:]]+([0-9]+)/compileSdk 37/g' \
+                "$plugin_gradle"
+              echo "Normalized Android plugin compileSdk: $plugin_gradle"
               patched=$((patched + 1))
             fi
-          done < <(find "$PUB_CACHE/hosted/pub.dev" -type f -path '*/android/build.gradle.kts' -print0)
-          echo "Patched $patched hosted Flutter Android plugin build scripts"
+          done < <(find "$PUB_CACHE/hosted/pub.dev" -type f \\( -path '*/android/build.gradle' -o -path '*/android/build.gradle.kts' \\) -print0)
+          echo "Normalized $patched hosted Flutter Android plugin build scripts"
           if [ "$patched" -eq 0 ]; then
-            echo "::error::No hosted Flutter Android plugin build scripts needed the compatibility patch"
+            echo "::error::No hosted Flutter Android plugin build scripts matched compileSdk declarations"
             exit 1
           fi
 
