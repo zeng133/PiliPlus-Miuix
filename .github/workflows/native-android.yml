@@ -132,9 +132,16 @@ jobs:
       - name: Inspect APK payload sizes
         working-directory: native-android
         run: |
-          apk="app/build/outputs/apk/release/app-release.apk"
-          test -f "$apk"
-          echo "APK total: $(stat -c%s "$apk") bytes"
+          apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          if [ -z "$apk" ]; then
+            echo "::error::Release APK was not found. Available outputs:"
+            find app/build/outputs -maxdepth 5 -type f -print || true
+            exit 1
+          fi
+          echo "Inspecting: $apk"
+          ls -lh "$apk"
+          size_bytes="$(wc -c < "$apk")"
+          echo "APK total: $size_bytes bytes"
           echo "--- Largest APK entries (uncompressed) ---"
           unzip -l "$apk" | awk 'NF >= 4 && $1 ~ /^[0-9]+$/ {print $1, $4}' | sort -nr | head -50
           echo "--- Native library sizes ---"
@@ -145,7 +152,8 @@ jobs:
       - name: Verify release APK excludes debug runtime payloads
         working-directory: native-android
         run: |
-          apk="app/build/outputs/apk/release/app-release.apk"
+          apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
           if unzip -l "$apk" | grep -E "assets/flutter_assets/kernel_blob\.bin|libVkLayer_khronos_validation\.so"; then
             echo "::error::Debug kernel or Vulkan validation layer leaked into release APK"
             exit 1
@@ -154,9 +162,12 @@ jobs:
       - name: Enforce APK size under 40 MB
         working-directory: native-android
         run: |
-          apk="app/build/outputs/apk/release/app-release.apk"
-          test -f "$apk"
-          size_bytes="$(stat -c%s "$apk")"
+          apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          if [ -z "$apk" ]; then
+            echo "::error::Release APK was not found before size validation"
+            exit 1
+          fi
+          size_bytes="$(wc -c < "$apk")"
           max_bytes="40000000"
           echo "APK size: $size_bytes bytes"
           if [ "$size_bytes" -ge "$max_bytes" ]; then
