@@ -52,47 +52,34 @@ jobs:
           cd flutter-player
           flutter pub get
 
-          # In add-to-app builds, Kotlin DSL Android plugin projects may compile
-          # before the FlutterExtension accessor is available. Pin every resolved
-          # Flutter plugin's Android library compileSdk to the host app's API 37.
-          patched=0
-          while IFS= read -r -d '' plugin_gradle; do
-            if grep -Eq 'flutter\\.compileSdkVersion|compileSdkVersion[[:space:]]+[0-9]+|compileSdk[[:space:]]*=?[[:space:]]*[0-9]+' "$plugin_gradle"; then
-              # Normalize both Groovy and Kotlin DSL plugin declarations. Some
-              # pub.dev plugins pin a numeric API (e.g. 36), while others use
-              # Flutter's extension accessor and are rewritten directly.
+          # Normalize compileSdk for every resolved Android plugin, both
+          # pub.dev-hosted plugins and Git dependencies. This handles numeric
+          # declarations (36), Groovy syntax, Kotlin DSL syntax, and Flutter's
+          # compileSdkVersion accessor.
+          patch_android_plugin_gradle() {
+            local plugin_gradle="$1"
+            if grep -Eq 'flutter[.]compileSdkVersion|compileSdkVersion[[:space:]]+[0-9]+|compileSdk[[:space:]]*=[[:space:]]*[0-9]+|compileSdk[[:space:]]+[0-9]+' "$plugin_gradle"; then
               sed -i -E \
-                -e 's/flutter\\.compileSdkVersion/37/g' \
+                -e 's/flutter[.]compileSdkVersion/37/g' \
                 -e 's/compileSdkVersion[[:space:]]+[0-9]+/compileSdkVersion 37/g' \
                 -e 's/compileSdk[[:space:]]*=[[:space:]]*[0-9]+/compileSdk = 37/g' \
-                -e 's/compileSdk[[:space:]]+([0-9]+)/compileSdk 37/g' \
+                -e 's/compileSdk[[:space:]]+[0-9]+/compileSdk 37/g' \
                 "$plugin_gradle"
-              echo "Normalized Android plugin compileSdk: $plugin_gradle"
+              echo "Normalized compileSdk 37: $plugin_gradle"
+              return 0
+            fi
+            return 1
+          }
+
+          patched=0
+          while IFS= read -r -d '' plugin_gradle; do
+            if patch_android_plugin_gradle "$plugin_gradle"; then
               patched=$((patched + 1))
             fi
-          done < <(find "$PUB_CACHE/hosted/pub.dev" -type f \\( -path '*/android/build.gradle' -o -path '*/android/build.gradle.kts' \\) -print0)
-          echo "Normalized $patched hosted Flutter Android plugin build scripts"
-          if [ "$patched" -eq 0 ]; then
-            echo "::error::No hosted Flutter Android plugin build scripts matched compileSdk declarations"
-            exit 1
-          fi
-
-          # Git dependencies are cached separately from hosted pub.dev
-          # packages. The customized PiliPlus media_kit_video fork still
-          # declares compileSdkVersion 31, but its AndroidX/plugin dependencies
-          # now require API 37. Upgrade only stale Android library declarations
-          # inside the resolved Git package cache before Gradle configures them.
-          git_patched=0
-          while IFS= read -r -d '' plugin_gradle; do
-            if grep -Eq 'compileSdkVersion[[:space:]]+31|compileSdk[[:space:]]*=[[:space:]]*31' "$plugin_gradle"; then
-              sed -i -E 's/compileSdkVersion[[:space:]]+31/compileSdkVersion 37/g; s/compileSdk[[:space:]]*=[[:space:]]*31/compileSdk = 37/g' "$plugin_gradle"
-              echo "Patched Git Android plugin compileSdk: $plugin_gradle"
-              git_patched=$((git_patched + 1))
-            fi
-          done < <(find "$PUB_CACHE" -type f -path '*/android/build.gradle' -print0)
-          echo "Patched $git_patched Git Android plugin build scripts"
-          if [ "$git_patched" -eq 0 ]; then
-            echo "::error::No stale compileSdk declarations were found in Git dependencies"
+          done < <(find "$PUB_CACHE" -type f -path '*/android/build.gradle*' -print0)
+          echo "Normalized $patched Flutter Android plugin Gradle files"
+          if [ "$patched" -lt 2 ]; then
+            echo "::error::Expected to normalize multiple Flutter Android plugin Gradle files"
             exit 1
           fi
 
