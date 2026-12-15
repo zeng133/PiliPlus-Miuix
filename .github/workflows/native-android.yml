@@ -52,6 +52,26 @@ jobs:
           cd flutter-player
           flutter pub get
 
+          # The generated add-to-app :flutter Android library is not inside the
+          # pub cache. Flutter 3.50.3's module template defaults this module to
+          # flutter.compileSdkVersion (API 36), even though the resolved plugins
+          # require API 37. Patch the module itself before Gradle configures it.
+          flutter_module_gradle=".android/Flutter/build.gradle"
+          test -f "$flutter_module_gradle"
+          if ! grep -Eq 'compileSdk[[:space:]]*=[[:space:]]*37' "$flutter_module_gradle"; then
+            if grep -q 'compileSdk = flutter.compileSdkVersion' "$flutter_module_gradle"; then
+              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 37/' "$flutter_module_gradle"
+            elif grep -Eq 'compileSdk[[:space:]]*=[[:space:]]*36' "$flutter_module_gradle"; then
+              sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*36/compileSdk = 37/' "$flutter_module_gradle"
+            else
+              echo "::error::Unexpected generated Flutter module compileSdk declaration"
+              grep -n 'compileSdk' "$flutter_module_gradle" || true
+              exit 1
+            fi
+          fi
+          grep -n 'compileSdk' "$flutter_module_gradle"
+          grep -Eq 'compileSdk[[:space:]]*=[[:space:]]*37' "$flutter_module_gradle"
+
           # Normalize compileSdk for every resolved Android plugin, both
           # pub.dev-hosted plugins and Git dependencies. This handles numeric
           # declarations (36), Groovy syntax, Kotlin DSL syntax, and Flutter's
