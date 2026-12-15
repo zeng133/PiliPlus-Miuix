@@ -29,6 +29,7 @@ internal fun FlutterPlayerHost(modifier: Modifier = Modifier) {
                 if (manager.findFragmentByTag(fragmentTag) == null) {
                     val fragment = FlutterFragment
                         .withCachedEngine(MainActivity.PLAYER_ENGINE_ID)
+                        .destroyEngineWithFragment(false)
                         .renderMode(RenderMode.texture)
                         .build<FlutterFragment>()
                     manager.beginTransaction()
