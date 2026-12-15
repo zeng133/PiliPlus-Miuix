@@ -42,6 +42,11 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Khronos validation is a large developer diagnostic layer; the
+            // production player only needs the system Vulkan implementation.
+            excludes += setOf("**/libVkLayer_khronos_validation.so")
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
