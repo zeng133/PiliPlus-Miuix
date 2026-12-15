@@ -81,7 +81,7 @@ jobs:
               echo "Patched Git Android plugin compileSdk: $plugin_gradle"
               git_patched=$((git_patched + 1))
             fi
-          done < <(find "$PUB_CACHE/git" -type f \\( -path '*/android/build.gradle' -o -path '*/android/build.gradle.kts' \\) -print0)
+          done < <(find "$PUB_CACHE" -type f -path '*/android/build.gradle' -print0)
           echo "Patched $git_patched Git Android plugin build scripts"
           if [ "$git_patched" -eq 0 ]; then
             echo "::error::No stale compileSdk declarations were found in Git dependencies"
