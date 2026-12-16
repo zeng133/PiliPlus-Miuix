@@ -41,9 +41,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.piliplus.nativeapp.data.repository.PlaySource
+import com.example.piliplus.nativeapp.data.repository.RelatedVideo
 import com.example.piliplus.nativeapp.data.repository.VideoDetail
 import com.example.piliplus.nativeapp.data.repository.VideoDetailRepository
 import kotlinx.coroutines.launch
@@ -56,15 +58,24 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
-internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit) {
+internal fun NativeVideoDetailScreen(
+    aid: Long,
+    bvid: String,
+    onBack: () -> Unit,
+    onHome: () -> Unit,
+) {
     val repository = remember { VideoDetailRepository() }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = remember(context) { context.findPiliPlusActivity() }
 
     var detail by remember(aid, bvid) { mutableStateOf<VideoDetail?>(null) }
+    var relatedVideos by remember(aid, bvid) { mutableStateOf<List<RelatedVideo>>(emptyList()) }
     var playSource by remember(aid, bvid) { mutableStateOf<PlaySource?>(null) }
     var selectedCid by remember(aid, bvid) { mutableLongStateOf(0L) }
     var selectedQuality by remember(aid, bvid) { mutableIntStateOf(80) }
@@ -80,10 +91,10 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
     var playerReady by remember(aid, bvid) { mutableStateOf(false) }
     var playerPlaying by remember(aid, bvid) { mutableStateOf(false) }
     var playerBuffering by remember(aid, bvid) { mutableStateOf(false) }
-    var playerError by remember(aid, bvid) { mutableStateOf<String?>(null) }
     var playerPositionMs by remember(aid, bvid) { mutableLongStateOf(0L) }
     var playerDurationMs by remember(aid, bvid) { mutableLongStateOf(0L) }
     var playerSpeed by remember(aid, bvid) { mutableStateOf(1.0) }
+    var playerError by remember(aid, bvid) { mutableStateOf<String?>(null) }
 
     BackHandler { onBack() }
 
@@ -97,6 +108,7 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
         selectedQuality = quality
         playLoading = true
         playError = null
+        playerError = null
         playerBuffering = true
         playerPlaying = false
         playerPositionMs = 0L
@@ -146,6 +158,7 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                 activity?.sendPlayerCommand("setSource", payload)
             } catch (exception: Exception) {
                 playError = exception.message ?: "获取播放地址失败"
+                playerError = playError
                 playerBuffering = false
                 AppFileLogger.log(
                     "ERROR",
@@ -180,9 +193,21 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
         }
     }
 
-    // Keep the channel listener attached for the life of this destination only.
-    // Changing the selected part, quality or audio track must not dispose the
-    // listener and send "stop" while a new media source is being opened.
+    LaunchedEffect(bvid) {
+        relatedVideos = try {
+            repository.loadRelated(bvid)
+        } catch (exception: Exception) {
+            AppFileLogger.log(
+                "WARN",
+                "VideoDetail",
+                "Related videos request failed: ${exception.message}",
+            )
+            emptyList()
+        }
+    }
+
+    // The callback is updated without disposing/re-registering the listener.
+    // Selecting another quality/part must never send stop to the active player.
     val latestPlayerEvent = rememberUpdatedState(
         newValue = { name: String, args: Map<String, Any?> ->
             when (name) {
@@ -190,14 +215,17 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                 "opened" -> {
                     playerBuffering = false
                     playerError = null
+                    playerDurationMs = playSource?.durationMs ?: playerDurationMs
                 }
                 "playing" -> {
                     playerPlaying = args["value"] == true
                     if (playerPlaying) playerBuffering = false
                 }
                 "buffering" -> playerBuffering = args["value"] == true
-                "position" -> playerPositionMs = (args["value"] as? Number)?.toLong() ?: playerPositionMs
-                "duration" -> playerDurationMs = (args["value"] as? Number)?.toLong() ?: playerDurationMs
+                "position" -> playerPositionMs =
+                    (args["value"] as? Number)?.toLong() ?: playerPositionMs
+                "duration" -> playerDurationMs =
+                    (args["value"] as? Number)?.toLong() ?: playerDurationMs
                 "error" -> {
                     playerError = args["message"]?.toString()?.takeIf { it.isNotBlank() }
                     playerBuffering = false
@@ -218,333 +246,369 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
 
     val video = detail
     val parts = video?.parts.orEmpty()
-    val partIndex = parts.indexOfFirst { it.cid == selectedCid }.let { if (it < 0) 0 else it }
+    val partIndex = parts.indexOfFirst { it.cid == selectedCid }
+        .let { if (it < 0) 0 else it }
     val progress = if (playerDurationMs > 0L) {
         (playerPositionMs.toFloat() / playerDurationMs.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+    Column(
+        modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item(key = "player") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(Color.Black),
-            ) {
-                FlutterPlayerHost(Modifier.fillMaxSize())
+        // Keep the native AndroidView/FlutterFragment mounted while the details
+        // below scroll. A LazyColumn must not recycle the video surface.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(Color.Black),
+        ) {
+            FlutterPlayerHost(Modifier.fillMaxSize())
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.58f),
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.72f),
-                                ),
-                            ),
-                        )
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = MiuixIcons.Light.Back,
-                                contentDescription = "返回",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Text(
-                            video?.title ?: "视频播放",
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            color = Color.White,
-                            style = MiuixTheme.textStyles.body1,
-                        )
-                        if (parts.isNotEmpty()) {
-                            Text(
-                                "P ${partIndex + 1}/${parts.size}",
-                                color = Color.White,
-                                style = MiuixTheme.textStyles.body2,
-                            )
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(20.dp)
-                                .pointerInput(playerDurationMs) {
-                                    detectTapGestures { offset ->
-                                        if (playerDurationMs > 0L && size.width > 0) {
-                                            val fraction = (offset.x / size.width).coerceIn(0f, 1f)
-                                            val target = (playerDurationMs * fraction).toLong()
-                                            activity?.sendPlayerCommand(
-                                                "seek",
-                                                mapOf("positionMs" to target),
-                                            )
-                                            playerPositionMs = target
-                                        }
-                                    }
-                                },
-                        ) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.CenterStart)
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.36f)),
-                            )
-                            Box(
-                                Modifier
-                                    .align(Alignment.CenterStart)
-                                    .width(maxWidth * progress)
-                                    .height(3.dp)
-                                    .clip(CircleShape)
-                                    .background(MiuixTheme.colorScheme.primary),
-                            )
-                            Box(
-                                Modifier
-                                    .align(Alignment.CenterStart)
-                                    .offset(x = maxWidth * progress - 5.dp)
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(MiuixTheme.colorScheme.primary),
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            PlayerActionChip(
-                                label = if (playerPlaying) "暂停" else "播放",
-                                onClick = {
-                                    activity?.sendPlayerCommand(if (playerPlaying) "pause" else "play")
-                                },
-                            )
-                            Text(
-                                "${formatPlayerTime(playerPositionMs)} / ${formatPlayerTime(playerDurationMs)}",
-                                modifier = Modifier.weight(1f),
-                                color = Color.White,
-                                style = MiuixTheme.textStyles.body2,
-                            )
-                            PlayerActionChip(
-                                label = "上一P",
-                                enabled = partIndex > 0,
-                                onClick = {
-                                    if (video != null && partIndex > 0) {
-                                        loadStream(video, parts[partIndex - 1].cid)
-                                    }
-                                },
-                            )
-                            PlayerActionChip(
-                                label = "下一P",
-                                enabled = partIndex + 1 < parts.size,
-                                onClick = {
-                                    if (video != null && partIndex + 1 < parts.size) {
-                                        loadStream(video, parts[partIndex + 1].cid)
-                                    }
-                                },
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PlayerActionChip(
-                                label = playSource?.qualityLabel ?: "画质",
-                                enabled = playSource?.availableQualities?.isNotEmpty() == true,
-                                onClick = {
-                                    val options = playSource?.availableQualities.orEmpty()
-                                    val current = options.indexOfFirst { it.id == selectedQuality }
-                                    if (video != null && options.isNotEmpty()) {
-                                        val next = options[(current + 1).mod(options.size)]
-                                        loadStream(video, selectedCid, next.id, selectedAudioQuality)
-                                    }
-                                },
-                            )
-                            PlayerActionChip(
-                                label = playSource?.audioQualityLabel?.ifBlank { "音轨" } ?: "音轨",
-                                enabled = playSource?.availableAudio?.isNotEmpty() == true,
-                                onClick = {
-                                    val options = playSource?.availableAudio.orEmpty()
-                                    val current = options.indexOfFirst { it.id == selectedAudioQuality }
-                                    if (video != null && options.isNotEmpty()) {
-                                        val next = options[(current + 1).mod(options.size)]
-                                        loadStream(video, selectedCid, selectedQuality, next.id)
-                                    }
-                                },
-                            )
-                            PlayerActionChip(
-                                label = "${playerSpeed}×",
-                                onClick = {
-                                    val speeds = listOf(0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0)
-                                    val current = speeds.indexOf(playerSpeed)
-                                    playerSpeed = speeds[(current + 1).mod(speeds.size)]
-                                    activity?.sendPlayerCommand(
-                                        "speed",
-                                        mapOf("speed" to playerSpeed),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-
-                if (playerBuffering || (playLoading && !playerReady)) {
-                    Text(
-                        if (playLoading) "正在获取播放地址…" else "正在缓冲…",
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.62f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        color = Color.White,
-                        style = MiuixTheme.textStyles.body2,
-                    )
-                }
-                playerError?.let { message ->
-                    Text(
-                        message,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(20.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.78f))
-                            .padding(12.dp),
-                        color = Color.White,
-                        style = MiuixTheme.textStyles.body2,
-                    )
-                }
-            }
-        }
-
-        item(key = "video_info") {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.44f),
+                                Color.Transparent,
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.40f),
+                            ),
+                        ),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (loading) {
-                    Text("正在加载视频信息…", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                } else if (error != null) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("视频信息加载失败", style = MiuixTheme.textStyles.title3)
-                            Text(error.orEmpty(), style = MiuixTheme.textStyles.body2)
-                            PlayerActionChip(
-                                label = "重试",
-                                onClick = {
-                                    scope.launch {
-                                        loading = true
-                                        error = null
-                                        try {
-                                            val loaded = repository.load(aid, bvid)
-                                            detail = loaded
-                                            val cid = loaded.parts.firstOrNull()?.cid ?: loaded.cid
-                                            if (cid > 0L) loadStream(loaded, cid)
-                                        } catch (exception: Exception) {
-                                            error = exception.message ?: "加载失败"
-                                        } finally {
-                                            loading = false
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-
-                video?.let { item ->
-                    Text(item.title, style = MiuixTheme.textStyles.title2)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        AsyncImage(
-                            model = item.ownerFace,
-                            contentDescription = "UP 主头像",
-                            modifier = Modifier.size(46.dp).clip(CircleShape),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = MiuixIcons.Light.Back,
+                            contentDescription = "返回",
+                            tint = Color.White,
+                            modifier = Modifier.size(25.dp),
                         )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Text(item.owner, style = MiuixTheme.textStyles.body1)
-                            Text(
-                                "播放 ${item.views} · 点赞 ${item.likes}",
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
                     }
                     Text(
-                        "投币 ${item.coins} · 收藏 ${item.favorites}",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        "⌂",
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onHome)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        color = Color.White,
+                        style = MiuixTheme.textStyles.title2,
                     )
+                    Spacer(Modifier.weight(1f))
+                    if (parts.isNotEmpty()) {
+                        Text(
+                            "P ${partIndex + 1}/${parts.size}",
+                            color = Color.White,
+                            style = MiuixTheme.textStyles.body2,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    if (playerBuffering || playLoading) {
+                        Text(
+                            if (playLoading) "正在获取播放地址…" else "正在缓冲…",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            color = Color.White,
+                            style = MiuixTheme.textStyles.body2,
+                        )
+                    }
+                    if (playerError != null) {
+                        Text(
+                            playerError.orEmpty(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp),
+                            color = Color.White,
+                            maxLines = 2,
+                            style = MiuixTheme.textStyles.body2,
+                        )
+                    }
+                    Card(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                activity?.sendPlayerCommand(
+                                    if (playerPlaying) "pause" else "play",
+                                )
+                            },
+                        cornerRadius = 14.dp,
+                    ) {
+                        Text(
+                            if (playerPlaying) "Ⅱ" else "▶",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            color = Color.White,
+                            style = MiuixTheme.textStyles.title2,
+                        )
+                    }
                 }
             }
-        }
 
-        if (parts.size > 1) {
-            item(key = "detail_tabs") {
-                TabRow(
-                    tabs = listOf("简介", "选集"),
-                    selectedTabIndex = selectedDetailTab,
-                    onTabSelected = { selectedDetailTab = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = TabRowDefaults.tabRowColors(
-                        backgroundColor = MiuixTheme.colorScheme.surface,
-                        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        selectedBackgroundColor = MiuixTheme.colorScheme.secondaryContainer,
-                        selectedContentColor = MiuixTheme.colorScheme.onBackground,
-                    ),
+            // A subtle seek rail, kept within the player viewport like PLPlayer.
+            BoxWithConstraints(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .pointerInput(playerDurationMs) {
+                        detectTapGestures { offset ->
+                            if (playerDurationMs > 0L && size.width > 0) {
+                                val fraction = (offset.x / size.width).coerceIn(0f, 1f)
+                                val target = (playerDurationMs * fraction).toLong()
+                                activity?.sendPlayerCommand(
+                                    "seek",
+                                    mapOf("positionMs" to target),
+                                )
+                                playerPositionMs = target
+                            }
+                        }
+                    },
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(Color.White.copy(alpha = 0.38f)),
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(progress)
+                        .height(2.dp)
+                        .background(MiuixTheme.colorScheme.primary),
                 )
             }
         }
 
-        if (selectedDetailTab == 0) {
-            item(key = "video_description") {
-                video?.let { item ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
+        // Original PiliPlus detail tabs sit directly under the fixed player.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .padding(start = 10.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TabRow(
+                tabs = listOf("简介", "评论 ${video?.replyCount?.let(::formatVideoCount) ?: "0"}"),
+                selectedTabIndex = selectedDetailTab,
+                onTabSelected = { selectedDetailTab = it },
+                modifier = Modifier.weight(1f),
+                colors = TabRowDefaults.tabRowColors(
+                    backgroundColor = MiuixTheme.colorScheme.surface,
+                    contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    selectedBackgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                    selectedContentColor = MiuixTheme.colorScheme.onBackground,
+                ),
+            )
+            Text(
+                "发弹幕",
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.body2,
+            )
+            Text(
+                "弹",
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                color = MiuixTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.title3,
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            if (selectedDetailTab == 0) {
+                item(key = "creator") {
+                    video?.let { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        ) {
+                            AsyncImage(
+                                model = item.ownerFace,
+                                contentDescription = "UP 主头像",
+                                modifier = Modifier.size(46.dp).clip(CircleShape),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    item.owner,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    listOfNotNull(
+                                        item.category.takeIf { it.isNotBlank() },
+                                        "播放 ${formatVideoCount(item.views)}",
+                                    ).joinToString(" · "),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                )
+                            }
+                            Card(
+                                cornerRadius = 8.dp,
+                                backgroundColor = MiuixTheme.colorScheme.primary,
+                            ) {
+                                Text(
+                                    "关注",
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                                    color = MiuixTheme.colorScheme.surface,
+                                    style = MiuixTheme.textStyles.body1,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "title") {
+                    video?.let { item ->
+                        Text(
+                            item.title,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                            style = MiuixTheme.textStyles.title2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+
+                item(key = "video_meta") {
+                    video?.let { item ->
+                        Text(
+                            buildString {
+                                append("▷ ${formatVideoCount(item.views)}")
+                                append("  ·  ")
+                                append("▤ ${formatVideoCount(item.replyCount)}")
+                                if (item.pubdateSeconds > 0L) {
+                                    append("  ·  ")
+                                    append(formatVideoDate(item.pubdateSeconds))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+
+                item(key = "actions") {
+                    video?.let { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 9.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            VideoActionItem("赞", "♡", formatVideoCount(item.likes))
+                            VideoActionItem("点踩", "♧", "")
+                            VideoActionItem("投币", "B", formatVideoCount(item.coins))
+                            VideoActionItem("收藏", "☆", formatVideoCount(item.favorites))
+                            VideoActionItem("缓存", "↓", "")
+                            VideoActionItem("再看", "◷", "")
+                            VideoActionItem("分享", "↗", formatVideoCount(item.shareCount))
+                        }
+                    }
+                }
+
+                if (parts.size > 1) {
+                    item(key = "parts_header") {
+                        Text(
+                            "选集",
+                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 6.dp),
+                            style = MiuixTheme.textStyles.title3,
+                        )
+                    }
+                    items(parts, key = { it.cid }) { part ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { video?.let { loadStream(it, part.cid) } }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                "P${part.page}",
+                                color = MiuixTheme.colorScheme.primary,
+                                style = MiuixTheme.textStyles.body1,
+                            )
+                            Text(
+                                part.title,
+                                modifier = Modifier.weight(1f),
+                                style = MiuixTheme.textStyles.body1,
+                                maxLines = 2,
+                            )
+                            if (selectedCid == part.cid) {
+                                Text(
+                                    "正在播放",
+                                    color = MiuixTheme.colorScheme.primary,
+                                    style = MiuixTheme.textStyles.body2,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (relatedVideos.isNotEmpty()) {
+                    item(key = "related_header") {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "相关视频",
+                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 8.dp),
+                            style = MiuixTheme.textStyles.title3,
+                        )
+                    }
+                    items(relatedVideos, key = { it.bvid }) { related ->
+                        RelatedVideoRow(related)
+                    }
+                }
+
+                item(key = "description") {
+                    video?.let { item ->
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text("简介", style = MiuixTheme.textStyles.title3)
                             Text(
                                 item.description.ifBlank { "暂无简介" },
                                 style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = if (expandedDescription) Int.MAX_VALUE else 5,
                             )
                             if (item.description.length > 120) {
@@ -560,63 +624,160 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                         }
                     }
                 }
-            }
-        } else {
-            items(parts, key = { it.cid }) { part ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { video?.let { loadStream(it, part.cid) } }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        "P${part.page}",
-                        color = MiuixTheme.colorScheme.primary,
-                        style = MiuixTheme.textStyles.body1,
-                    )
-                    Text(
-                        part.title,
-                        modifier = Modifier.weight(1f),
-                        style = MiuixTheme.textStyles.body1,
-                        maxLines = 2,
-                    )
-                    if (selectedCid == part.cid) {
+            } else {
+                item(key = "comments_placeholder") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("评论区", style = MiuixTheme.textStyles.title3)
                         Text(
-                            "正在播放",
-                            color = MiuixTheme.colorScheme.primary,
+                            "评论页面正在迁移，当前先保留原版详情页布局。",
                             style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 }
             }
-        }
 
-        item(key = "bottom_spacer") {
-            Spacer(Modifier.height(24.dp))
+            if (loading) {
+                item(key = "loading") {
+                    Text(
+                        "正在加载视频信息…",
+                        modifier = Modifier.padding(16.dp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            error?.let { message ->
+                item(key = "detail_error") {
+                    Card(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("视频信息加载失败", style = MiuixTheme.textStyles.title3)
+                            Text(message, style = MiuixTheme.textStyles.body2)
+                        }
+                    }
+                }
+            }
+            playError?.let { message ->
+                item(key = "play_error") {
+                    Card(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("播放地址获取失败", style = MiuixTheme.textStyles.title3)
+                            Text(message, style = MiuixTheme.textStyles.body2)
+                            Card(
+                                modifier = Modifier.clickable {
+                                    video?.let {
+                                        loadStream(it, selectedCid, selectedQuality, selectedAudioQuality)
+                                    }
+                                },
+                                cornerRadius = 8.dp,
+                            ) {
+                                Text(
+                                    "重新获取",
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "bottom_spacer") { Spacer(Modifier.height(22.dp)) }
         }
     }
 }
 
 @Composable
-private fun PlayerActionChip(
+private fun VideoActionItem(
     label: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
+    symbol: String,
+    count: String,
 ) {
-    Card(
-        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
-        cornerRadius = 9.dp,
-        showIndication = enabled,
+    Column(
+        modifier = Modifier.width(66.dp).padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
-            label,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
-            style = MiuixTheme.textStyles.body2,
-            maxLines = 1,
+            symbol,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = MiuixTheme.textStyles.title2,
         )
+        Text(
+            label,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = MiuixTheme.textStyles.body2,
+        )
+        if (count.isNotBlank()) {
+            Text(
+                count,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.body2,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RelatedVideoRow(item: RelatedVideo) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(145.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(7.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainer),
+        ) {
+            AsyncImage(
+                model = item.cover,
+                contentDescription = item.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Text(
+                formatPlayerTime(item.durationSeconds * 1000L),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                color = Color.White,
+                style = MiuixTheme.textStyles.body2,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                item.title,
+                style = MiuixTheme.textStyles.body1,
+                maxLines = 2,
+            )
+            Text(
+                "${item.owner} · 播放 ${formatVideoCount(item.views)}",
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -631,3 +792,12 @@ private fun formatPlayerTime(milliseconds: Long): String {
         "${minutes.toString().padStart(2, '0')}:${remainder.toString().padStart(2, '0')}"
     }
 }
+
+private fun formatVideoCount(value: Long): String = when {
+    value >= 100_000_000L -> String.format(Locale.US, "%.1亿", value / 100_000_000.0)
+    value >= 10_000L -> String.format(Locale.US, "%.1f万", value / 10_000.0)
+    else -> value.toString()
+}
+
+private fun formatVideoDate(seconds: Long): String =
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(seconds * 1000L))
