@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -24,9 +24,13 @@ class _PiliPlusPlayerModule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Directionality(
-      textDirection: TextDirection.ltr,
-      child: ColoredBox(
+    // Video reads MediaQuery.devicePixelRatioOf(context) internally.
+    // Keep the Flutter app shell for those inherited widgets while all
+    // visible playback UI remains native Compose/MIUIX.
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark(useMaterial3: false),
+      home: const ColoredBox(
         color: Color(0xFF000000),
         child: _PlayerSurface(),
       ),
