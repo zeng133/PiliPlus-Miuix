@@ -65,6 +65,9 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler(_handleHostCall);
+    // MainActivity uses this dedicated handshake to flush queued setSource
+    // commands. Keep it separate from the UI state event below.
+    unawaited(_channel.invokeMethod<void>('ready'));
     unawaited(_sendState('ready'));
   }
 
