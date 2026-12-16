@@ -217,6 +217,10 @@ fun PiliPlusMiuixApp() {
                             aid = video.aid,
                             bvid = video.bvid,
                             onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            onHome = {
+                                while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                                selectedTab = 0
+                            },
                             )
                         }
                     }
