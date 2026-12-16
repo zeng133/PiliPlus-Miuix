@@ -198,7 +198,7 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
                 "position" -> playerPositionMs = (args["value"] as? Number)?.toLong() ?: playerPositionMs
                 "duration" -> playerDurationMs = (args["value"] as? Number)?.toLong() ?: playerDurationMs
                 "error" -> {
-                    playerError = args["message"]?.toString() ?: "播放器发生错误"
+                    playerError = args["message"]?.toString()?.takeIf { it.isNotBlank() }
                     playerBuffering = false
                 }
             }
