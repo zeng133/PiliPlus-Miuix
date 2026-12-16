@@ -80,6 +80,7 @@ internal fun NativeVideoDetailScreen(aid: Long, bvid: String, onBack: () -> Unit
     var playerReady by remember(aid, bvid) { mutableStateOf(false) }
     var playerPlaying by remember(aid, bvid) { mutableStateOf(false) }
     var playerBuffering by remember(aid, bvid) { mutableStateOf(false) }
+    var playerError by remember(aid, bvid) { mutableStateOf<String?>(null) }
     var playerPositionMs by remember(aid, bvid) { mutableLongStateOf(0L) }
     var playerDurationMs by remember(aid, bvid) { mutableLongStateOf(0L) }
     var playerSpeed by remember(aid, bvid) { mutableStateOf(1.0) }
