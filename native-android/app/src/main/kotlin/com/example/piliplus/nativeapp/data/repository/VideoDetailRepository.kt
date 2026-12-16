@@ -32,6 +32,21 @@ data class VideoDetail(
     val favorites: Long,
     val durationSeconds: Int,
     val parts: List<VideoPart>,
+    val replyCount: Long = 0L,
+    val danmakuCount: Long = 0L,
+    val shareCount: Long = 0L,
+    val pubdateSeconds: Long = 0L,
+    val category: String = "",
+)
+
+data class RelatedVideo(
+    val aid: Long,
+    val bvid: String,
+    val title: String,
+    val cover: String,
+    val owner: String,
+    val views: Long,
+    val durationSeconds: Int,
 )
 
 data class PlayQualityOption(
@@ -91,7 +106,42 @@ class VideoDetailRepository {
             favorites = stat.optLong("favorite"),
             durationSeconds = data.optInt("duration"),
             parts = parts,
+            replyCount = stat.optLong("reply"),
+            danmakuCount = stat.optLong("danmaku"),
+            shareCount = stat.optLong("share"),
+            pubdateSeconds = data.optLong("pubdate"),
+            category = data.optString("tname"),
         )
+    }
+
+    /** Related archive cards shown below the original detail action row. */
+    suspend fun loadRelated(bvid: String): List<RelatedVideo> = withContext(Dispatchers.IO) {
+        if (bvid.isBlank()) return@withContext emptyList()
+        val url = "https://api.bilibili.com/x/web-interface/archive/related?bvid=${URLEncoder.encode(bvid, Charsets.UTF_8.name())}"
+        val root = JSONObject(BiliApiClient.get(url, "https://www.bilibili.com/video/$bvid/"))
+        if (root.optInt("code", -1) != 0) return@withContext emptyList()
+        val array = root.optJSONArray("data") ?: return@withContext emptyList()
+        buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val stat = item.optJSONObject("stat") ?: JSONObject()
+                val owner = item.optJSONObject("owner") ?: JSONObject()
+                val itemBvid = item.optString("bvid")
+                val itemAid = item.optLong("aid")
+                if (itemBvid.isBlank() || itemAid <= 0L) continue
+                add(
+                    RelatedVideo(
+                        aid = itemAid,
+                        bvid = itemBvid,
+                        title = item.optString("title"),
+                        cover = item.optString("pic"),
+                        owner = owner.optString("name"),
+                        views = stat.optLong("view"),
+                        durationSeconds = item.optInt("duration"),
+                    ),
+                )
+            }
+        }
     }
 
     /**
