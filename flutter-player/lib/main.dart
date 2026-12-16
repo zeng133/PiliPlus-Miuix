@@ -202,7 +202,7 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
 
       // Match PiliPlus PLPlayerController on Android. Avoid allowing mpv's
       // idle window to resize the embedded Flutter surface between sources.
-      await player.setProperty('force-window', 'no');
+      player.setProperty('force-window', 'no');
       player.setMediaHeader(
         userAgent: _desktopUserAgent,
         referer: _bilibiliReferer,
