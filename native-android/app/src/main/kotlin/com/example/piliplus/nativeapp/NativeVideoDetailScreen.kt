@@ -50,6 +50,7 @@ import com.example.piliplus.nativeapp.data.repository.VideoDetail
 import com.example.piliplus.nativeapp.data.repository.VideoDetailRepository
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -479,7 +480,10 @@ internal fun NativeVideoDetailScreen(
                             }
                             Card(
                                 cornerRadius = 8.dp,
-                                backgroundColor = MiuixTheme.colorScheme.primary,
+                                colors = CardDefaults.defaultColors(
+                                    color = MiuixTheme.colorScheme.primary,
+                                    contentColor = MiuixTheme.colorScheme.surface,
+                                ),
                             ) {
                                 Text(
                                     "关注",
