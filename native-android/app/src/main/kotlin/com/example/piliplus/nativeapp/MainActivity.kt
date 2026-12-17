@@ -109,11 +109,9 @@ class MainActivity : FragmentActivity() {
                 )
             } else {
                 AppFileLogger.log("INFO", "FlutterHost", "Dispatch player command=$method")
-                channel.invokeMethod(method, arguments) { result ->
-                    if (result is Throwable) {
-                        AppFileLogger.log("ERROR", "FlutterHost", "Player command=$method failed: ${result.message}")
-                    }
-                }
+                // Fire-and-forget overload. The player reports open/command
+                // failures through the Flutter "event" method channel.
+                channel.invokeMethod(method, arguments)
             }
         }
     }
