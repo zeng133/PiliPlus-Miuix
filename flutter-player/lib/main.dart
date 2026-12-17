@@ -107,6 +107,13 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
             : (raw as num?)?.toDouble() ?? 1.0;
         await _player?.setRate(speed.clamp(0.25, 4.0));
         return true;
+      case 'volume':
+        final raw = call.arguments;
+        final volume = raw is Map
+            ? (raw['volume'] as num?)?.toDouble() ?? 100.0
+            : (raw as num?)?.toDouble() ?? 100.0;
+        await _player?.setVolume(volume.clamp(0.0, 100.0));
+        return true;
       case 'stop':
         await _player?.pause();
         return true;
