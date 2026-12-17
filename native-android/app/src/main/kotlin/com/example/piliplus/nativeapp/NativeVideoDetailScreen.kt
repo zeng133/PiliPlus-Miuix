@@ -137,6 +137,7 @@ internal fun NativeVideoDetailScreen(
                     "videoUrls" to loaded.videoUrls,
                     "audioUrls" to loaded.audioUrls,
                     "qualityLabel" to loaded.qualityLabel,
+                    "videoCodec" to loaded.videoCodec.orEmpty(),
                     "audioLabel" to loaded.audioQualityLabel.ifBlank { "音轨" },
                     "qualities" to loaded.availableQualities.map {
                         mapOf("id" to it.id, "label" to it.label)
@@ -154,7 +155,7 @@ internal fun NativeVideoDetailScreen(
                 AppFileLogger.log(
                     "INFO",
                     "VideoDetail",
-                    "Sending player source: bvid=${video.bvid}, cid=$cid, qn=${loaded.quality}, videoUrls=${loaded.videoUrls.size}, audioUrls=${loaded.audioUrls.size}",
+                    "Sending player source: bvid=${video.bvid}, cid=$cid, qn=${loaded.quality}, codec=${loaded.videoCodec}, videoUrls=${loaded.videoUrls.size}, audioUrls=${loaded.audioUrls.size}",
                 )
                 activity?.sendPlayerCommand("setSource", payload)
             } catch (exception: Exception) {
