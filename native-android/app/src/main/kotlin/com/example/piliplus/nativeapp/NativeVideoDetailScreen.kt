@@ -128,6 +128,13 @@ internal fun NativeVideoDetailScreen(
         }
     }
 
+    LaunchedEffect(gestureHint) {
+        if (gestureHint != null) {
+            delay(1_200)
+            gestureHint = null
+        }
+    }
+
     fun loadStream(
         video: VideoDetail,
         cid: Long,
