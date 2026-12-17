@@ -110,9 +110,7 @@ class MainActivity : FragmentActivity() {
             } else {
                 AppFileLogger.log("INFO", "FlutterHost", "Dispatch player command=$method")
                 channel.invokeMethod(method, arguments) { result ->
-                    if (result is FlutterError) {
-                        AppFileLogger.log("ERROR", "FlutterHost", "Player command=$method failed: ${result.message}")
-                    } else if (result is Throwable) {
+                    if (result is Throwable) {
                         AppFileLogger.log("ERROR", "FlutterHost", "Player command=$method failed: ${result.message}")
                     }
                 }
