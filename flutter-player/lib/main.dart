@@ -132,7 +132,7 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
 
     unawaited(_sendHostLog(
       'info',
-      '收到播放源：videoUrls=${_videoUrls.length}, audioUrls=${_audioUrls.length}, cid=${args['cid']}',
+      '收到播放源：qn=${args['qualityLabel']}, codec=${args['videoCodec']}, videoUrls=${_videoUrls.length}, audioUrls=${_audioUrls.length}, cid=${args['cid']}',
     ));
     unawaited(_sendState('buffering', {'value': true}));
     unawaited(_sendState('error', {'message': ''}));
@@ -186,9 +186,11 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
     final player = await Player.create(
       configuration: PlayerConfiguration(
         logLevel: logEnabled ? MPVLogLevel.info : MPVLogLevel.error,
+        // Keep the same MPV defaults as original PiliPlus PLPlayer.
         options: const {
-          'network-timeout': '30',
-          'tls-verify': 'yes',
+          'video-sync': 'display-resample',
+          'ao': 'opensles,aaudio,audiotrack',
+          'autosync': '30',
         },
       ),
     );
@@ -272,10 +274,14 @@ class _PlayerSurfaceState extends State<_PlayerSurface> {
       await player.open(
         Media(
           source,
+          // Original PiliPlus Pref.initBuffer(): 16-second cache,
+          // 4 MiB demuxer forward/back buffers and matching hysteresis.
           extras: const {
             'cache': 'yes',
-            'demuxer-max-bytes': '33554432',
-            'demuxer-max-back-bytes': '33554432',
+            'cache-secs': '16.000',
+            'demuxer-hysteresis-secs': '10.667',
+            'demuxer-max-bytes': '4194304',
+            'demuxer-max-back-bytes': '4194304',
           },
         ),
         play: false,
