@@ -63,6 +63,11 @@ class MainActivity : FragmentActivity() {
             when (call.method) {
                 "ready" -> {
                     flutterPlayerReady = true
+                    AppFileLogger.log(
+                        "INFO",
+                        "FlutterHost",
+                        "Flutter player handshake ready; queuedCommands=${pendingPlayerCommands.size}",
+                    )
                     while (pendingPlayerCommands.isNotEmpty()) {
                         val (method, args) = pendingPlayerCommands.removeFirst()
                         channel.invokeMethod(method, args)
@@ -97,8 +102,20 @@ class MainActivity : FragmentActivity() {
             val channel = playerChannel
             if (channel == null || !flutterPlayerReady) {
                 pendingPlayerCommands.addLast(method to arguments)
+                AppFileLogger.log(
+                    "INFO",
+                    "FlutterHost",
+                    "Queue player command=$method; channelReady=${channel != null}; flutterReady=$flutterPlayerReady; queued=${pendingPlayerCommands.size}",
+                )
             } else {
-                channel.invokeMethod(method, arguments)
+                AppFileLogger.log("INFO", "FlutterHost", "Dispatch player command=$method")
+                channel.invokeMethod(method, arguments) { result ->
+                    if (result is FlutterError) {
+                        AppFileLogger.log("ERROR", "FlutterHost", "Player command=$method failed: ${result.message}")
+                    } else if (result is Throwable) {
+                        AppFileLogger.log("ERROR", "FlutterHost", "Player command=$method failed: ${result.message}")
+                    }
+                }
             }
         }
     }
