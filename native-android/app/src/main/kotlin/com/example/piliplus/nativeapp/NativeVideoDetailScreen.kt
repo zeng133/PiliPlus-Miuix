@@ -344,24 +344,31 @@ internal fun NativeVideoDetailScreen(
                             style = MiuixTheme.textStyles.body2,
                         )
                     }
-                    Card(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                activity?.sendPlayerCommand(
-                                    if (playerPlaying) "pause" else "play",
-                                )
-                            },
-                        cornerRadius = 14.dp,
-                    ) {
-                        Text(
-                            if (playerPlaying) "Ⅱ" else "▶",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            color = Color.White,
-                            style = MiuixTheme.textStyles.title2,
-                        )
-                    }
                 }
+            }
+
+            // Original PiliPlus keeps the manual-play affordance at the
+            // lower-right corner of the video, not in the top toolbar.
+            Card(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 18.dp, bottom = 22.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        activity?.sendPlayerCommand(if (playerPlaying) "pause" else "play")
+                    },
+                cornerRadius = 12.dp,
+                colors = CardDefaults.defaultColors(
+                    color = Color.White.copy(alpha = 0.72f),
+                    contentColor = Color.Black,
+                ),
+            ) {
+                Text(
+                    if (playerPlaying) "Ⅱ" else "▶",
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    color = Color.Black,
+                    style = MiuixTheme.textStyles.title2,
+                )
             }
 
             // A subtle seek rail, kept within the player viewport like PLPlayer.
