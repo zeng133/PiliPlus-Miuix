@@ -3,7 +3,7 @@ package com.example.piliplus.nativeapp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +54,7 @@ import com.example.piliplus.nativeapp.data.repository.PlaySource
 import com.example.piliplus.nativeapp.data.repository.RelatedVideo
 import com.example.piliplus.nativeapp.data.repository.VideoDetail
 import com.example.piliplus.nativeapp.data.repository.VideoDetailRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -68,6 +69,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 internal fun NativeVideoDetailScreen(
@@ -102,8 +104,29 @@ internal fun NativeVideoDetailScreen(
     var playerDurationMs by remember(aid, bvid) { mutableLongStateOf(0L) }
     var playerSpeed by remember(aid, bvid) { mutableStateOf(1.0) }
     var playerError by remember(aid, bvid) { mutableStateOf<String?>(null) }
+    var playerControlsVisible by remember(aid, bvid) { mutableStateOf(true) }
+    var playerFullscreen by remember(aid, bvid) { mutableStateOf(false) }
+    var seekPreviewMs by remember(aid, bvid) { mutableStateOf<Long?>(null) }
+    var playerVolume by remember(aid, bvid) { mutableFloatStateOf(100f) }
+    var playerBrightness by remember(aid, bvid) { mutableFloatStateOf(0.5f) }
+    var gestureHint by remember(aid, bvid) { mutableStateOf<String?>(null) }
+    var longPressSpeedActive by remember(aid, bvid) { mutableStateOf(false) }
 
-    BackHandler { onBack() }
+    BackHandler {
+        if (playerFullscreen) {
+            playerFullscreen = false
+            activity?.setPlayerFullscreen(false)
+        } else {
+            onBack()
+        }
+    }
+
+    LaunchedEffect(playerControlsVisible, playerPlaying, playerFullscreen) {
+        if (playerControlsVisible && playerPlaying) {
+            delay(4_000)
+            playerControlsVisible = false
+        }
+    }
 
     fun loadStream(
         video: VideoDetail,
@@ -267,7 +290,7 @@ internal fun NativeVideoDetailScreen(
     // intro/comments list scrolls, and expands again when scrolling back up.
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val maxPlayerHeight = maxWidth * (9f / 16f)
+        val maxPlayerHeight = if (playerFullscreen) maxHeight else maxWidth * (9f / 16f)
         val maxPlayerHeightPx = with(density) { maxPlayerHeight.toPx() }
         val minPlayerHeightPx = with(density) { 56.dp.toPx() }
         var playerHeaderHeightPx by remember(aid, bvid, maxPlayerHeightPx) {
@@ -312,153 +335,382 @@ internal fun NativeVideoDetailScreen(
         ) {
             // Keep the AndroidView/FlutterFragment mounted in this stable
             // header; it is resized but never recycled by LazyColumn.
+            val displayedPositionMs = seekPreviewMs ?: playerPositionMs
+            val displayedProgress = if (playerDurationMs > 0L) {
+                (displayedPositionMs.toFloat() / playerDurationMs.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(playerHeaderHeight)
-                    .background(Color.Black),
-            ) {
-            FlutterPlayerHost(Modifier.fillMaxSize())
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.44f),
-                                Color.Transparent,
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.40f),
-                            ),
-                        ),
-                    )
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.Light.Back,
-                            contentDescription = "返回",
-                            tint = Color.White,
-                            modifier = Modifier.size(25.dp),
+                    .background(Color.Black)
+                    // Original PLPlayer recognises taps, double taps, long presses
+                    // and directional drags on the video surface itself.
+                    .pointerInput(aid, bvid, playerPlaying, playerFullscreen) {
+                        detectTapGestures(
+                            onTap = {
+                                playerControlsVisible = !playerControlsVisible
+                            },
+                            onDoubleTap = { point ->
+                                val quarter = size.width / 4f
+                                when {
+                                    point.x < quarter -> {
+                                        val target = (playerPositionMs - 10_000L).coerceAtLeast(0L)
+                                        playerPositionMs = target
+                                        activity?.sendPlayerCommand("seek", mapOf("positionMs" to target))
+                                        gestureHint = "快退 10 秒"
+                                    }
+                                    point.x >= size.width - quarter -> {
+                                        val target = (playerPositionMs + 10_000L)
+                                            .coerceAtMost(playerDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
+                                        playerPositionMs = target
+                                        activity?.sendPlayerCommand("seek", mapOf("positionMs" to target))
+                                        gestureHint = "快进 10 秒"
+                                    }
+                                    else -> {
+                                        activity?.sendPlayerCommand(if (playerPlaying) "pause" else "play")
+                                        gestureHint = if (playerPlaying) "暂停" else "播放"
+                                    }
+                                }
+                                playerControlsVisible = true
+                            },
+                            onLongPress = {
+                                if (playerPlaying) {
+                                    longPressSpeedActive = true
+                                    playerSpeed = 2.0
+                                    activity?.sendPlayerCommand("speed", mapOf("speed" to 2.0))
+                                    gestureHint = "2.0 倍速播放"
+                                }
+                            },
+                            onPress = {
+                                tryAwaitRelease()
+                                if (longPressSpeedActive) {
+                                    longPressSpeedActive = false
+                                    playerSpeed = 1.0
+                                    activity?.sendPlayerCommand("speed", mapOf("speed" to 1.0))
+                                }
+                            },
                         )
                     }
-                    Text(
-                        "⌂",
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onHome)
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        color = Color.White,
-                        style = MiuixTheme.textStyles.title2,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (parts.isNotEmpty()) {
-                        Text(
-                            "P ${partIndex + 1}/${parts.size}",
-                            color = Color.White,
-                            style = MiuixTheme.textStyles.body2,
+                    .pointerInput(aid, bvid, playerDurationMs, playerPositionMs, playerVolume, playerBrightness) {
+                        var totalDrag = Offset.Zero
+                        var dragType = 0
+                        var initialPositionMs = 0L
+                        var initialVolume = 100f
+                        var initialBrightness = 0.5f
+                        detectDragGestures(
+                            onDragStart = {
+                                totalDrag = Offset.Zero
+                                dragType = 0
+                                initialPositionMs = playerPositionMs
+                                initialVolume = playerVolume
+                                initialBrightness = playerBrightness
+                                seekPreviewMs = null
+                                playerControlsVisible = true
+                            },
+                            onDragEnd = {
+                                when (dragType) {
+                                    1 -> {
+                                        val target = seekPreviewMs ?: playerPositionMs
+                                        playerPositionMs = target
+                                        activity?.sendPlayerCommand("seek", mapOf("positionMs" to target))
+                                        gestureHint = "定位到 ${formatPlayerTime(target)}"
+                                        seekPreviewMs = null
+                                    }
+                                }
+                                dragType = 0
+                            },
+                            onDragCancel = {
+                                seekPreviewMs = null
+                                dragType = 0
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                totalDrag += amount
+                                if (dragType == 0 && totalDrag.getDistance() > 10f) {
+                                    val dx = abs(totalDrag.x)
+                                    val dy = abs(totalDrag.y)
+                                    dragType = when {
+                                        dx > 3f * dy -> 1
+                                        dy > 3f * dx && change.position.x < size.width / 3f -> 2
+                                        dy > 3f * dx && change.position.x >= size.width * 2f / 3f -> 3
+                                        dy > 3f * dx -> 4
+                                        else -> 0
+                                    }
+                                }
+                                when (dragType) {
+                                    1 -> {
+                                        val deltaMs = (totalDrag.x / size.width.coerceAtLeast(1) * 90_000f).toLong()
+                                        val target = (initialPositionMs + deltaMs)
+                                            .coerceIn(0L, playerDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
+                                        seekPreviewMs = target
+                                        gestureHint = if (deltaMs >= 0) "快进 ${formatPlayerTime(deltaMs)}" else "快退 ${formatPlayerTime(-deltaMs)}"
+                                    }
+                                    2 -> {
+                                        playerBrightness = (initialBrightness - totalDrag.y / (size.height * 3f).coerceAtLeast(1f))
+                                            .coerceIn(0.01f, 1f)
+                                        activity?.setPlayerBrightness(playerBrightness)
+                                        gestureHint = "亮度 ${(playerBrightness * 100).toInt()}%"
+                                    }
+                                    3 -> {
+                                        playerVolume = (initialVolume - totalDrag.y / (size.height * 0.5f).coerceAtLeast(1f) * 100f)
+                                            .coerceIn(0f, 100f)
+                                        activity?.sendPlayerCommand("volume", mapOf("volume" to playerVolume))
+                                        gestureHint = "音量 ${playerVolume.toInt()}%"
+                                    }
+                                    4 -> {
+                                        if (abs(totalDrag.y) > 24f) {
+                                            playerFullscreen = totalDrag.y < 0
+                                            activity?.setPlayerFullscreen(playerFullscreen)
+                                            gestureHint = if (playerFullscreen) "全屏" else "退出全屏"
+                                            dragType = 5
+                                        }
+                                    }
+                                }
+                            },
                         )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    if (playerBuffering || playLoading) {
-                        Text(
-                            if (playLoading) "正在获取播放地址…" else "正在缓冲…",
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.Black.copy(alpha = 0.65f))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            color = Color.White,
-                            style = MiuixTheme.textStyles.body2,
-                        )
-                    }
-                    if (playerError != null) {
-                        Text(
-                            playerError.orEmpty(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp),
-                            color = Color.White,
-                            maxLines = 2,
-                            style = MiuixTheme.textStyles.body2,
-                        )
-                    }
-                }
-            }
-
-            // Original PiliPlus keeps the manual-play affordance at the
-            // lower-right corner of the video, not in the top toolbar.
-            Card(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 18.dp, bottom = 22.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
-                        activity?.sendPlayerCommand(if (playerPlaying) "pause" else "play")
                     },
-                cornerRadius = 12.dp,
-                colors = CardDefaults.defaultColors(
-                    color = Color.White.copy(alpha = 0.72f),
-                    contentColor = Color.Black,
-                ),
             ) {
-                Text(
-                    if (playerPlaying) "Ⅱ" else "▶",
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                    color = Color.Black,
-                    style = MiuixTheme.textStyles.title2,
-                )
-            }
+                FlutterPlayerHost(Modifier.fillMaxSize())
 
-            // A subtle seek rail, kept within the player viewport like PLPlayer.
-            BoxWithConstraints(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .pointerInput(playerDurationMs) {
-                        detectTapGestures { offset ->
-                            if (playerDurationMs > 0L && size.width > 0) {
-                                val fraction = (offset.x / size.width).coerceIn(0f, 1f)
-                                val target = (playerDurationMs * fraction).toLong()
-                                activity?.sendPlayerCommand(
-                                    "seek",
-                                    mapOf("positionMs" to target),
+                if (playerControlsVisible) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.48f),
+                                        Color.Transparent,
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.60f),
+                                    ),
+                                ),
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            IconButton(onClick = {
+                                if (playerFullscreen) {
+                                    playerFullscreen = false
+                                    activity?.setPlayerFullscreen(false)
+                                } else onBack()
+                            }) {
+                                Icon(
+                                    imageVector = MiuixIcons.Light.Back,
+                                    contentDescription = "返回",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(25.dp),
                                 )
-                                playerPositionMs = target
+                            }
+                            Text(
+                                "⌂",
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onHome)
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                color = Color.White,
+                                style = MiuixTheme.textStyles.title2,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (parts.isNotEmpty()) {
+                                Text(
+                                    "P ${partIndex + 1}/${parts.size}",
+                                    color = Color.White,
+                                    style = MiuixTheme.textStyles.body2,
+                                )
+                            }
+                            Text(
+                                playSource?.qualityLabel ?: "画质",
+                                color = Color.White,
+                                style = MiuixTheme.textStyles.body2,
+                            )
+                        }
+
+                        if (playerBuffering || playLoading || playerError != null) {
+                            Text(
+                                when {
+                                    playerError != null -> playerError.orEmpty()
+                                    playLoading -> "正在获取播放地址…"
+                                    else -> "正在缓冲…"
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black.copy(alpha = 0.68f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                color = Color.White,
+                                style = MiuixTheme.textStyles.body2,
+                                maxLines = 2,
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 7.dp, vertical = 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Card(
+                                    modifier = Modifier.size(38.dp).clickable {
+                                        activity?.sendPlayerCommand(if (playerPlaying) "pause" else "play")
+                                        playerControlsVisible = true
+                                    },
+                                    cornerRadius = 20.dp,
+                                    colors = CardDefaults.defaultColors(
+                                        color = Color.White.copy(alpha = 0.16f),
+                                        contentColor = Color.White,
+                                    ),
+                                ) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text(if (playerPlaying) "Ⅱ" else "▶", color = Color.White)
+                                    }
+                                }
+                                Text(
+                                    "${formatPlayerTime(displayedPositionMs)} / ${formatPlayerTime(playerDurationMs)}",
+                                    color = Color.White,
+                                    style = MiuixTheme.textStyles.body2,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Card(
+                                    modifier = Modifier.clickable {
+                                        val speeds = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+                                        val next = speeds[(speeds.indexOf(playerSpeed).coerceAtLeast(0) + 1) % speeds.size]
+                                        playerSpeed = next
+                                        activity?.sendPlayerCommand("speed", mapOf("speed" to next))
+                                    },
+                                    cornerRadius = 7.dp,
+                                    colors = CardDefaults.defaultColors(
+                                        color = Color.White.copy(alpha = 0.16f),
+                                        contentColor = Color.White,
+                                    ),
+                                ) {
+                                    Text(
+                                        "${playerSpeed}x",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        color = Color.White,
+                                        style = MiuixTheme.textStyles.body2,
+                                    )
+                                }
+                                Card(
+                                    modifier = Modifier.clickable {
+                                        val options = playSource?.availableQualities.orEmpty().sortedBy { it.id }
+                                        val next = options.firstOrNull { it.id > selectedQuality } ?: options.firstOrNull()
+                                        val currentVideo = video
+                                        if (next != null && currentVideo != null) {
+                                            loadStream(currentVideo, selectedCid, next.id, selectedAudioQuality)
+                                        }
+                                    },
+                                    cornerRadius = 7.dp,
+                                    colors = CardDefaults.defaultColors(
+                                        color = Color.White.copy(alpha = 0.16f),
+                                        contentColor = Color.White,
+                                    ),
+                                ) {
+                                    Text(
+                                        playSource?.qualityLabel ?: "画质",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        color = Color.White,
+                                        style = MiuixTheme.textStyles.body2,
+                                    )
+                                }
+                                Card(
+                                    modifier = Modifier.clickable {
+                                        playerFullscreen = !playerFullscreen
+                                        activity?.setPlayerFullscreen(playerFullscreen)
+                                    },
+                                    cornerRadius = 7.dp,
+                                    colors = CardDefaults.defaultColors(
+                                        color = Color.White.copy(alpha = 0.16f),
+                                        contentColor = Color.White,
+                                    ),
+                                ) {
+                                    Text(
+                                        if (playerFullscreen) "退出全屏" else "全屏",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        color = Color.White,
+                                        style = MiuixTheme.textStyles.body2,
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(18.dp)
+                                    .pointerInput(playerDurationMs) {
+                                        detectTapGestures { offset ->
+                                            if (playerDurationMs > 0L && size.width > 0) {
+                                                val target = (playerDurationMs * (offset.x / size.width).coerceIn(0f, 1f)).toLong()
+                                                playerPositionMs = target
+                                                seekPreviewMs = null
+                                                activity?.sendPlayerCommand("seek", mapOf("positionMs" to target))
+                                            }
+                                        }
+                                    },
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color.White.copy(alpha = 0.35f)),
+                                )
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(displayedProgress)
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MiuixTheme.colorScheme.primary),
+                                )
                             }
                         }
-                    },
-            ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(Color.White.copy(alpha = 0.38f)),
-                )
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth(progress)
-                        .height(2.dp)
-                        .background(MiuixTheme.colorScheme.primary),
-                )
-            }
-        }
+                    }
+                } else if (!playerPlaying) {
+                    Card(
+                        modifier = Modifier.align(Alignment.Center).size(54.dp).clickable {
+                            activity?.sendPlayerCommand("play")
+                            playerControlsVisible = true
+                        },
+                        cornerRadius = 28.dp,
+                        colors = CardDefaults.defaultColors(
+                            color = Color.Black.copy(alpha = 0.48f),
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("▶", color = Color.White, style = MiuixTheme.textStyles.title2)
+                        }
+                    }
+                }
 
+                gestureHint?.let { hint ->
+                    Text(
+                        hint,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = Color.White,
+                        style = MiuixTheme.textStyles.body1,
+                    )
+                }
+            }
+
+        if (!playerFullscreen) {
         // Original PiliPlus detail tabs sit directly under the fixed player.
         Row(
             modifier = Modifier
@@ -783,6 +1035,7 @@ internal fun NativeVideoDetailScreen(
                 }
             }
             item(key = "bottom_spacer") { Spacer(Modifier.height(22.dp)) }
+        }
         }
         }
     }
