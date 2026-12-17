@@ -217,9 +217,21 @@ class VideoDetailRepository {
             val videos = dash.optJSONArray("video") ?: JSONArray()
             check(videos.length() > 0) { "B站返回了 DASH，但没有可用的视频轨道" }
             val videoObjects = (0 until videos.length()).mapNotNull { videos.optJSONObject(it) }
-            val selectedVideo = videoObjects.firstOrNull { it.optInt("id") == quality }
-                ?: videoObjects.firstOrNull { it.optInt("id") <= quality }
-                ?: videoObjects.first()
+            // Match original PiliPlus VideoUtils.findTargetVideo(): the default
+            // preference order is AVC, then AV1. Do not blindly take the first
+            // DASH track; Bilibili may return HEVC/AV1 before AVC at the same qn.
+            val selectedQuality = videoObjects.firstOrNull { it.optInt("id") == quality }?.optInt("id")
+                ?: videoObjects.filter { it.optInt("id") < quality }.maxOfOrNull { it.optInt("id") }
+                ?: videoObjects.maxOf { it.optInt("id") }
+            val qualityVideos = videoObjects.filter { it.optInt("id") == selectedQuality }
+            val preferredCodecPrefix = listOf("avc1", "av01").firstOrNull { prefix ->
+                qualityVideos.any { it.optString("codecs").startsWith(prefix, ignoreCase = true) }
+            }
+            val selectedVideo = preferredCodecPrefix?.let { prefix ->
+                qualityVideos.firstOrNull {
+                    it.optString("codecs").startsWith(prefix, ignoreCase = true)
+                }
+            } ?: qualityVideos.firstOrNull() ?: videoObjects.first()
             val videoUrls = streamUrls(selectedVideo)
             check(videoUrls.isNotEmpty()) { "B站视频轨道没有可用 CDN 地址" }
 
@@ -234,7 +246,10 @@ class VideoDetailRepository {
                 val id = item.optInt("id")
                 PlayAudioOption(id, audioName(id, item))
             }.distinctBy { it.id }
-            val selectedAudio = audioObjects.firstOrNull { it.optInt("id") == audioQuality }
+            // Original PiliPlus defaults to Hi-Res (30251), then falls back
+            // to the first available DASH audio stream.
+            val requestedAudioQuality = audioQuality ?: 30251
+            val selectedAudio = audioObjects.firstOrNull { it.optInt("id") == requestedAudioQuality }
                 ?: audioObjects.firstOrNull()
             val audioUrls = selectedAudio?.let(::streamUrls).orEmpty()
             check(audioObjects.isEmpty() || audioUrls.isNotEmpty()) { "B站音频轨道没有可用 CDN 地址" }
