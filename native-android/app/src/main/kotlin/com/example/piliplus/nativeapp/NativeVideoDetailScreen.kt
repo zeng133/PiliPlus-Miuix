@@ -291,6 +291,13 @@ internal fun NativeVideoDetailScreen(
     } else {
         0f
     }
+    // Stable state holders keep pointerInput handlers alive while MPV streams
+    // position/buffering updates during an active swipe.
+    val latestPlayerPosition = rememberUpdatedState(playerPositionMs)
+    val latestPlayerDuration = rememberUpdatedState(playerDurationMs)
+    val latestPlayerPlaying = rememberUpdatedState(playerPlaying)
+    val latestPlayerVolume = rememberUpdatedState(playerVolume)
+    val latestPlayerBrightness = rememberUpdatedState(playerBrightness)
 
     // Match original VideoHeader/ExtendedNestedScrollView behaviour:
     // the player starts at 16:9, collapses to a 56dp pinned header while the
@@ -354,7 +361,7 @@ internal fun NativeVideoDetailScreen(
                     .background(Color.Black)
                     // Original PLPlayer recognises taps, double taps, long presses
                     // and directional drags on the video surface itself.
-                    .pointerInput(aid, bvid, playerPlaying, playerFullscreen) {
+                    .pointerInput(aid, bvid) {
                         detectTapGestures(
                             onTap = {
                                 playerControlsVisible = !playerControlsVisible
@@ -363,27 +370,27 @@ internal fun NativeVideoDetailScreen(
                                 val quarter = size.width / 4f
                                 when {
                                     point.x < quarter -> {
-                                        val target = (playerPositionMs - 10_000L).coerceAtLeast(0L)
+                                        val target = (latestPlayerPosition.value - 10_000L).coerceAtLeast(0L)
                                         playerPositionMs = target
                                         activity?.sendPlayerCommand("seek", mapOf("positionMs" to target))
                                         gestureHint = "快退 10 秒"
                                     }
                                     point.x >= size.width - quarter -> {
-                                        val target = (playerPositionMs + 10_000L)
-                                            .coerceAtMost(playerDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
+                                        val target = (latestPlayerPosition.value + 10_000L)
+                                            .coerceAtMost(latestPlayerDuration.value.takeIf { it > 0L } ?: Long.MAX_VALUE)
                                         playerPositionMs = target
                                         activity?.sendPlayerCommand("seek", mapOf("positionMs" to target))
                                         gestureHint = "快进 10 秒"
                                     }
                                     else -> {
-                                        activity?.sendPlayerCommand(if (playerPlaying) "pause" else "play")
-                                        gestureHint = if (playerPlaying) "暂停" else "播放"
+                                        activity?.sendPlayerCommand(if (latestPlayerPlaying.value) "pause" else "play")
+                                        gestureHint = if (latestPlayerPlaying.value) "暂停" else "播放"
                                     }
                                 }
                                 playerControlsVisible = true
                             },
                             onLongPress = {
-                                if (playerPlaying) {
+                                if (latestPlayerPlaying.value) {
                                     longPressSpeedActive = true
                                     playerSpeed = 2.0
                                     activity?.sendPlayerCommand("speed", mapOf("speed" to 2.0))
@@ -400,7 +407,7 @@ internal fun NativeVideoDetailScreen(
                             },
                         )
                     }
-                    .pointerInput(aid, bvid, playerDurationMs, playerPositionMs, playerVolume, playerBrightness) {
+                    .pointerInput(aid, bvid) {
                         var totalDrag = Offset.Zero
                         var dragType = 0
                         var initialPositionMs = 0L
@@ -410,9 +417,9 @@ internal fun NativeVideoDetailScreen(
                             onDragStart = {
                                 totalDrag = Offset.Zero
                                 dragType = 0
-                                initialPositionMs = playerPositionMs
-                                initialVolume = playerVolume
-                                initialBrightness = playerBrightness
+                                initialPositionMs = latestPlayerPosition.value
+                                initialVolume = latestPlayerVolume.value
+                                initialBrightness = latestPlayerBrightness.value
                                 seekPreviewMs = null
                                 playerControlsVisible = true
                             },
@@ -450,7 +457,7 @@ internal fun NativeVideoDetailScreen(
                                     1 -> {
                                         val deltaMs = (totalDrag.x / size.width.coerceAtLeast(1) * 90_000f).toLong()
                                         val target = (initialPositionMs + deltaMs)
-                                            .coerceIn(0L, playerDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
+                                            .coerceIn(0L, latestPlayerDuration.value.takeIf { it > 0L } ?: Long.MAX_VALUE)
                                         seekPreviewMs = target
                                         gestureHint = if (deltaMs >= 0) "快进 ${formatPlayerTime(deltaMs)}" else "快退 ${formatPlayerTime(-deltaMs)}"
                                     }
