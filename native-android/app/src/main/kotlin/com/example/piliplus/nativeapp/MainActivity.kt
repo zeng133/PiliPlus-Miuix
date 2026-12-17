@@ -1,6 +1,9 @@
 package com.example.piliplus.nativeapp
 
 import android.os.Bundle
+import android.content.pm.ActivityInfo
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -95,6 +98,30 @@ class MainActivity : FragmentActivity() {
             }
         }
         playerChannel = channel
+    }
+
+    /** Apply the original PLPlayer left-side brightness gesture to the Activity window. */
+    fun setPlayerBrightness(value: Float) {
+        val attributes = window.attributes
+        attributes.screenBrightness = value.coerceIn(0.01f, 1f)
+        window.attributes = attributes
+    }
+
+    /** Switch between the normal portrait detail page and immersive landscape playback. */
+    fun setPlayerFullscreen(enabled: Boolean) {
+        requestedOrientation = if (enabled) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (enabled) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     fun sendPlayerCommand(method: String, arguments: Map<String, Any?> = emptyMap()) {
