@@ -584,80 +584,6 @@ internal fun NativeVideoDetailScreen(
                     }
                 }
 
-                item(key = "actions") {
-                    video?.let { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 9.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            VideoActionItem("赞", "♡", formatVideoCount(item.likes))
-                            VideoActionItem("点踩", "♧", "")
-                            VideoActionItem("投币", "B", formatVideoCount(item.coins))
-                            VideoActionItem("收藏", "☆", formatVideoCount(item.favorites))
-                            VideoActionItem("缓存", "↓", "")
-                            VideoActionItem("再看", "◷", "")
-                            VideoActionItem("分享", "↗", formatVideoCount(item.shareCount))
-                        }
-                    }
-                }
-
-                if (parts.size > 1) {
-                    item(key = "parts_header") {
-                        Text(
-                            "选集",
-                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 6.dp),
-                            style = MiuixTheme.textStyles.title3,
-                        )
-                    }
-                    items(parts, key = { it.cid }) { part ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { video?.let { loadStream(it, part.cid) } }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                "P${part.page}",
-                                color = MiuixTheme.colorScheme.primary,
-                                style = MiuixTheme.textStyles.body1,
-                            )
-                            Text(
-                                part.title,
-                                modifier = Modifier.weight(1f),
-                                style = MiuixTheme.textStyles.body1,
-                                maxLines = 2,
-                            )
-                            if (selectedCid == part.cid) {
-                                Text(
-                                    "正在播放",
-                                    color = MiuixTheme.colorScheme.primary,
-                                    style = MiuixTheme.textStyles.body2,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (relatedVideos.isNotEmpty()) {
-                    item(key = "related_header") {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "相关视频",
-                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 8.dp),
-                            style = MiuixTheme.textStyles.title3,
-                        )
-                    }
-                    items(relatedVideos, key = { it.bvid }) { related ->
-                        RelatedVideoRow(related)
-                    }
-                }
-
                 item(key = "description") {
                     video?.let { item ->
                         Column(
@@ -686,6 +612,108 @@ internal fun NativeVideoDetailScreen(
                         }
                     }
                 }
+
+                item(key = "actions") {
+                    video?.let { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 9.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            VideoActionItem("赞", "♡", formatVideoCount(item.likes))
+                            VideoActionItem("点踩", "♧", "")
+                            VideoActionItem("投币", "B", formatVideoCount(item.coins))
+                            VideoActionItem("收藏", "☆", formatVideoCount(item.favorites))
+                            VideoActionItem("缓存", "↓", "")
+                            VideoActionItem("再看", "◷", "")
+                            VideoActionItem("分享", "↗", formatVideoCount(item.shareCount))
+                        }
+                    }
+                }
+
+                if (parts.size > 1) {
+                    item(key = "parts_panel") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("视频选集", style = MiuixTheme.textStyles.title3)
+                                Text(
+                                    "共${parts.size}P",
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    style = MiuixTheme.textStyles.body2,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(45.dp)
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                parts.forEach { part ->
+                                    Card(
+                                        modifier = Modifier
+                                            .width(132.dp)
+                                            .height(40.dp)
+                                            .clickable {
+                                                video?.let { loadStream(it, part.cid) }
+                                            },
+                                        cornerRadius = 7.dp,
+                                        colors = CardDefaults.defaultColors(
+                                            color = if (selectedCid == part.cid) {
+                                                MiuixTheme.colorScheme.secondaryContainer
+                                            } else {
+                                                MiuixTheme.colorScheme.surfaceContainer
+                                            },
+                                        ),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 5.dp),
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            Text(
+                                                "P${part.page} · ${part.title}",
+                                                color = if (selectedCid == part.cid) {
+                                                    MiuixTheme.colorScheme.primary
+                                                } else {
+                                                    MiuixTheme.colorScheme.onSurface
+                                                },
+                                                style = MiuixTheme.textStyles.body2,
+                                                maxLines = 2,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (relatedVideos.isNotEmpty()) {
+                    item(key = "related_header") {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "相关视频",
+                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 8.dp),
+                            style = MiuixTheme.textStyles.title3,
+                        )
+                    }
+                    items(relatedVideos, key = { it.bvid }) { related ->
+                        RelatedVideoRow(related)
+                    }
+                }
+
             } else {
                 item(key = "comments_placeholder") {
                     Column(
