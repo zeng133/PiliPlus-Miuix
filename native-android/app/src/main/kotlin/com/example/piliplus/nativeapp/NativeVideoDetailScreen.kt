@@ -29,12 +29,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -256,18 +262,62 @@ internal fun NativeVideoDetailScreen(
         0f
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
-        // Keep the native AndroidView/FlutterFragment mounted while the details
-        // below scroll. A LazyColumn must not recycle the video surface.
-        Box(
+    // Match original VideoHeader/ExtendedNestedScrollView behaviour:
+    // the player starts at 16:9, collapses to a 56dp pinned header while the
+    // intro/comments list scrolls, and expands again when scrolling back up.
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val maxPlayerHeight = maxWidth * (9f / 16f)
+        val maxPlayerHeightPx = with(density) { maxPlayerHeight.toPx() }
+        val minPlayerHeightPx = with(density) { 56.dp.toPx() }
+        var playerHeaderHeightPx by remember(aid, bvid, maxPlayerHeightPx) {
+            mutableFloatStateOf(maxPlayerHeightPx)
+        }
+        val headerScrollConnection = remember(maxPlayerHeightPx, minPlayerHeightPx) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (available.y >= 0f) return Offset.Zero
+                    val oldHeight = playerHeaderHeightPx
+                    val newHeight = (oldHeight + available.y)
+                        .coerceIn(minPlayerHeightPx, maxPlayerHeightPx)
+                    playerHeaderHeightPx = newHeight
+                    return Offset(0f, newHeight - oldHeight)
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (available.y <= 0f) return Offset.Zero
+                    val oldHeight = playerHeaderHeightPx
+                    val newHeight = (oldHeight + available.y)
+                        .coerceIn(minPlayerHeightPx, maxPlayerHeightPx)
+                    playerHeaderHeightPx = newHeight
+                    return Offset(0f, newHeight - oldHeight)
+                }
+            }
+        }
+        val playerHeaderHeight = with(density) { playerHeaderHeightPx.toDp() }
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .background(Color.Black),
+                .fillMaxSize()
+                .background(MiuixTheme.colorScheme.surface)
+                .nestedScroll(headerScrollConnection),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
+            // Keep the AndroidView/FlutterFragment mounted in this stable
+            // header; it is resized but never recycled by LazyColumn.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(playerHeaderHeight)
+                    .background(Color.Black),
+            ) {
             FlutterPlayerHost(Modifier.fillMaxSize())
 
             Column(
@@ -705,6 +755,7 @@ internal fun NativeVideoDetailScreen(
                 }
             }
             item(key = "bottom_spacer") { Spacer(Modifier.height(22.dp)) }
+        }
         }
     }
 }
